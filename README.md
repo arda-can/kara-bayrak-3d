@@ -2,6 +2,12 @@
 
 TypeScript, Three.js ve Vite ile yapılan, masaüstü tarayıcıda oynanan 3D korsan oyunu. Ticaret gemilerini yağmala, ganimeti limanda sat, gemini geliştir ve daha büyük gemilere geç.
 
+![Ana menü](docs/ekranlar/01-ana-menu.png)
+
+| Çatışma: borda ateşi | Liman pazarı |
+|---|---|
+| ![Çatışma](docs/ekranlar/02-catisma.png) | ![Liman](docs/ekranlar/04-liman.png) |
+
 **Durum: oynanabilir prototip.** Ün, mürettebat, görevler, final ve ses henüz yok. Mobil kontroller yok.
 
 ## Çalıştırma
