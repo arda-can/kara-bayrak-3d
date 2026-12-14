@@ -1,18 +1,25 @@
-# Kara Bayrak
+# Kara Bayrak: Akdeniz 1538
 
-TypeScript, Three.js ve Vite ile yapılan, masaüstü tarayıcıda oynanan 3D korsan oyunu. Ticaret gemilerini yağmala, ganimeti limanda sat, gemini geliştir ve daha büyük gemilere geç.
+TypeScript, Three.js ve Vite ile yapılmış 3D korsan oyunu. Telefonda ve masaüstü tarayıcıda oynanır, ana ekrana uygulama olarak eklenebilir (PWA).
+Yıl 1538: Barbaros Kaptan-ı Derya, Preveze yaklaşıyor. Cezayirli bir reis olarak gerçek Akdeniz kıyılarında ticaret yap, yağmala, kaleleri bombala ve karaya akın et.
 
-![Ana menü](docs/ekranlar/01-ana-menu.png)
+**Oyna:** https://arda-can.github.io/kara-bayrak-3d/ · Eski Karayip sürümü: https://arda-can.github.io/kara-bayrak-3d/karayip/
 
-| Çatışma: borda ateşi | Liman pazarı |
+| Ostia (Roma) kalesi | Deniz haritası |
 |---|---|
-| ![Çatışma](docs/ekranlar/02-catisma.png) | ![Liman](docs/ekranlar/04-liman.png) |
+| ![Ostia](docs/ekranlar/akdeniz-ostia.png) | ![Harita](docs/ekranlar/akdeniz-harita.png) |
 
-**Durum: oynanabilir prototip.** Ün, mürettebat, görevler, final ve ses henüz yok. Mobil kontroller yok.
+## İçerik
+
+- **Gerçek Akdeniz:** Natural Earth kıyıları, Cebelitarık'tan İskenderiye'ye 54 liman, 100'den fazla ada ve kara parçası. Kültüre göre kasabalar: cami ve minareler, kiliseler, yel değirmenleri, kaleler.
+- **Taraflar:** 11 devlet (Osmanlı, Venedik, İspanya, Papalık…) ve 10 korsan grubu. 5'i saldırgandır; Cezayir Reisleri, Cerbe, Malta kadırgaları ve gizli Kara Bayrak Kardeşliği'ne katılabilirsin. Saldırdığın tarafın donanması seni avlar, limanları kapanır.
+- **Mürettebat ve mühimmat:** isabet alınca adamların ölür, meyhanede yenilerini alırsın. Gülle, zincirli gülle (yelkenleri yırtar) ve saçma (tayfayı biçer); son ikisi barut harcar.
+- **Nam (1–20):** namın yürüdükçe tüccarlar bayrağından kaçar, korsanlar seni tanır.
+- **Kale ve akın:** kıyı kaleleri düşmana ateş eder, bombardımanla susar. "Askerlerini gönder" ile kasabayı yağmala.
+- **23 mal, 15 gemi:** kürekli (Kayık → Baştarda), savaş (Şalupa → Galeas), yük (Tartane → Büyük Kalyon) kolları.
+- **Seyir:** haritada keşfettiğin limana dokun; yolculuk zaman alır, fırtınaya ya da korsana rastlayabilirsin.
 
 ## Çalıştırma
-
-Node.js ve WebGL destekleyen bir masaüstü tarayıcı (Chrome önerilir) gerekir.
 
 ```sh
 npm ci
@@ -23,17 +30,15 @@ Terminalde yazan adresi tarayıcıda aç. Windows PowerShell `npm.ps1` hatası v
 
 ## Kontroller
 
-| Girdi | İşlev |
-|---|---|
-| W / S | Yelken aç / kıs |
-| A / D | Dümen |
-| Q / E | İskele / sancak bordası ateşi |
-| F | Teslim olan gemiyi yağmala / liman menüsü |
-| M | Harita |
-| Esc | Duraklat |
-| Fare tekerleği | Yakınlaştır / uzaklaştır |
-
-Limana yavaş yaklaşınca pazar, tersane, gemi satın alma ve onarım menüsü açılır. Şalupa ile başlarsın; en büyük gemi Amiral Gemisi'dir.
+| Klavye | Dokunmatik | İşlev |
+|---|---|---|
+| W / S | Yelken − / + | Yelken aç / kıs |
+| A / D | Dümen sürgüsü | Dümen |
+| Q / E | ◀ Sol / Sağ ▶ | İskele / sancak bordası |
+| R | Mühimmat düğmesi | Gülle / zincir / saçma |
+| F | Eylem düğmesi | Yağmala, akın, liman menüsü |
+| M | Harita | Harita ve seyir |
+| Esc | Ⅱ | Duraklat |
 
 ## Test ve derleme
 
@@ -42,6 +47,7 @@ npm run typecheck   # tür denetimi
 npm test            # birim testleri
 npm run build       # üretim derlemesi (dist/)
 npm run e2e         # Chrome ile uçtan uca testler (önce build gerekir; Chrome kurulu olmalı)
+npm run e2e:mobile  # telefon öykünmesiyle dokunmatik testler
 npm run verify      # hepsi sırayla
 ```
 
@@ -58,3 +64,5 @@ Oyun kaydı tarayıcının `localStorage` alanındadır; tarayıcı verisini sil
 - [Oyun tasarımı](GAME_DESIGN.md)
 - [Yol haritası](ROADMAP.md)
 - [Ekonomi simülasyonu](docs/economy-sim.md)
+- [Android ve içerik planı](docs/plan-android-ve-icerik.md)
+- [Google Play'e çıkış](docs/google-play.md)

@@ -1,0 +1,22 @@
+{
+  "packageId": "io.github.ardacan.karabayrak",
+  "host": "arda-can.github.io",
+  "name": "Kara Bayrak: Akdeniz 1538",
+  "launcherName": "Kara Bayrak",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "themeColor": "#0b2233",
+  "navigationColor": "#0b2233",
+  "backgroundColor": "#0b2233",
+  "enableNotifications": false,
+  "startUrl": "/kara-bayrak-3d/",
+  "iconUrl": "https://arda-can.github.io/kara-bayrak-3d/icons/icon-512.png",
+  "maskableIconUrl": "https://arda-can.github.io/kara-bayrak-3d/icons/maskable-512.png",
+  "webManifestUrl": "https://arda-can.github.io/kara-bayrak-3d/manifest.webmanifest",
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": { "path": "./kara-bayrak.keystore", "alias": "karabayrak" },
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "minSdkVersion": 21
+}

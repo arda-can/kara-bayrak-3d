@@ -18,6 +18,10 @@ try {
     (window as unknown as { game: Game }).game = game;
     if (params.has('autostart')) game.newGame();
   }
+  // Çevrimdışı oynanış ve "ana ekrana ekle" için (yalnızca üretim derlemesinde; otomatik testlerde değil)
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && !navigator.webdriver) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
 } catch (err) {
   console.error(err);
   const box = document.createElement('div');

@@ -93,7 +93,7 @@ Kürekli gemiler rüzgârsız da ilerler ama mürettebata çok bağlıdır. (Baz
 | 5 | Karaya akın, kıyı kaleleri ve bombardıman | ✅ |
 | 6 | 23 mal, 15 gemi, yolculuk geçişi | ✅ |
 | 7 | **Oynanabilir dilim kontrolü:** 20–30 dk'lık oturum eğlenceli mi (bot + oynanış kaydı) | ✅ |
-| 8 | PWA, Pages yayını, Google Play paketi | |
+| 8 | PWA, Pages yayını, Google Play paketi | ✅ (Play yüklemesi elle: docs/google-play.md) |
 | 9 | Gerçek telefonda deneme, ince ayar | |
 
 Her adım: `npm run verify` geçer, commit atılır, bu tablo güncellenir.
