@@ -22,6 +22,8 @@ export interface PlayerState {
   ammo: AmmoId;
   /** Hazine haritası parçaları (0-3). */
   mapPieces: number;
+  /** Nam puanı (seviye 1-20, bkz. logic/crew). */
+  nam: number;
 }
 
 export function emptyCargo(): Record<GoodId, number> {
@@ -48,5 +50,6 @@ export function createNewPlayer(): PlayerState {
     morale: 100,
     ammo: 'ball',
     mapPieces: 0,
+    nam: 0,
   };
 }

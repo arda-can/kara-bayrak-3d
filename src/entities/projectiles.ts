@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Shot } from '../logic/combat';
 import type { Loot } from '../logic/loot';
+import type { AmmoId } from '../data/types';
 import { lerp } from '../logic/mathx';
 import { waveHeight } from '../world/ocean';
 
@@ -27,6 +28,7 @@ export class Cannonball {
     shot: Shot,
     readonly damage: number,
     readonly fromPlayer: boolean,
+    readonly ammo: AmmoId = 'ball',
   ) {
     this.x = this.px = shot.x;
     this.y = this.py = shot.y;

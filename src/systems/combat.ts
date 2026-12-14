@@ -8,6 +8,7 @@ import type { Enemy, Ship } from '../entities/ship';
 import { applyDamage, broadsideShots, pointHitsShip, stepBall, type Side } from '../logic/combat';
 import { emptyLoot, sinkLoot, splitIntoCrates, takeLoot, type TakeResult } from '../logic/loot';
 import { dist } from '../logic/mathx';
+import { AMMO, NAM_GAIN, addSailDamage, crewLoss, crewReloadMult, merchantsFear, namLevel } from '../logic/crew';
 import { randRange } from '../logic/rng';
 import { applyWorldBounds, resolveCircleCollision, stepKinematics } from '../logic/sailing';
 import { describeGoods, fmt } from '../ui/dom';
@@ -24,12 +25,27 @@ export class CombatSystem {
   fire(ship: Ship, side: Side, aimOffset: number, fromPlayer: boolean): void {
     const g = this.g;
     if (ship.reload[side] > 0 || ship.cannonsPerSide <= 0) return;
-    for (const shot of broadsideShots(ship.kin, ship, ship.cannonsPerSide, side, g.rng, aimOffset)) {
-      const b = new Cannonball(shot, ship.damage, fromPlayer);
+    if (ship.crew <= 0) return;
+    let ammo = ship.ammo;
+    if (fromPlayer) {
+      ammo = g.ps.ammo;
+      const need = AMMO[ammo].powder;
+      if (need > 0) {
+        if (g.ps.cargo.powder >= need) g.ps.cargo.powder -= need;
+        else {
+          g.notes.push(`Barut bitti: ${AMMO[ammo].name} atılamıyor, gülleye geçildi`, 'bad');
+          ammo = g.ps.ammo = 'ball';
+        }
+      }
+    }
+    const a = AMMO[ammo];
+    const opts = { rangeMult: a.range, spreadDeg: a.spreadDeg };
+    for (const shot of broadsideShots(ship.kin, ship, ship.cannonsPerSide, side, g.rng, aimOffset, opts)) {
+      const b = new Cannonball(shot, ship.damage, fromPlayer, ammo);
       g.scene.add(b.mesh);
       g.balls.push(b);
     }
-    ship.reload[side] = ship.reloadSec;
+    ship.reload[side] = ship.reloadSec * crewReloadMult(ship.crew, ship.maxCrew);
     if (fromPlayer) {
       g.shotsFired++;
       if (g.telemetry.enabled) g.telemetry.shot(g.nearestPrey());
@@ -43,7 +59,20 @@ export class CombatSystem {
     else this.dmgAcc.set(ship.id, { ship, dmg, t: 0.3, taken });
   }
 
+  /** Kısa sürede ölen tayfa tek bildirimde toplanır. */
+  crewLostAcc = 0;
+  private crewNoteT = 0;
+
   flushDamage(dt: number): void {
+    if (this.crewLostAcc > 0) {
+      this.crewNoteT += dt;
+      if (this.crewNoteT > 0.6) {
+        const n = this.crewLostAcc;
+        this.g.notes.push(`${n} tayfa öldü${this.g.player.crew / Math.max(1, this.g.player.maxCrew) < 0.6 ? ': toplar yavaş dolacak' : ''}`, 'bad');
+        this.crewLostAcc = 0;
+        this.crewNoteT = 0;
+      }
+    }
     for (const [id, e] of this.dmgAcc) {
       e.t -= dt;
       if (e.t > 0) continue;
@@ -80,6 +109,7 @@ export class CombatSystem {
     e.wp = pickWaypoint(g.rng, g.islands, e.kin.x, e.kin.z);
     g.ps.stats.plundered += 1;
     g.notes.push(`${e.def.name} yağmalandı!`, 'good');
+    g.gainNam(NAM_GAIN.plunder);
     this.collect(r, e.kin.x, e.kin.z, e.id);
   }
 
@@ -89,6 +119,7 @@ export class CombatSystem {
     e.sinkT = 0;
     e.kin.sail = 0;
     g.ps.stats.sunk += 1;
+    g.gainNam(e.def.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
     g.effects.splash(e.kin.x, e.kin.z, 2);
     let crates = 0;
     if (!e.plundered) {
@@ -119,6 +150,7 @@ export class CombatSystem {
       rng: g.rng,
       islands: g.islands,
       fire: (e, side, off) => this.fire(e, side, off, false),
+      merchantFear: merchantsFear(namLevel(g.ps.nam)),
       onSurrender: (e) => {
         e.showWhiteFlag();
         g.notes.push(k(`${e.def.name} teslim oldu! Yanaş ve F ile borda et`, `${e.def.name} teslim oldu! Yanaş ve yağmala`), 'good');
@@ -140,6 +172,7 @@ export class CombatSystem {
       stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt);
       applyWorldBounds(e.kin, dt);
       resolveLandCollision(e.kin, e.length * 0.32);
+      e.tickRigging(dt);
       e.tickReload(dt);
 
       // Oyuncuyla iç içe geçmeyi önle
@@ -201,11 +234,14 @@ export class CombatSystem {
       if (b.fromPlayer) {
         for (const e of g.enemies) {
           if (e.sinking || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
-          e.hp = applyDamage(e.hp, b.damage);
+          const hull = b.damage * AMMO[b.ammo].hull;
+          e.hp = applyDamage(e.hp, hull);
+          e.crew -= crewLoss(b.damage, b.ammo, e.crew, g.rng);
+          e.sailDmg = addSailDamage(e.sailDmg, b.damage, b.ammo);
           e.provoked = true;
           e.sinceHit = 0;
-          if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), b.damage);
-          this.noteDamage(e, b.damage, false);
+          if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), hull);
+          this.noteDamage(e, hull, false);
           g.effects.hit(b.x, Math.max(2, b.y), b.z);
           b.dead = true;
           if (e.hp <= 0) this.sinkEnemy(e);
@@ -213,10 +249,18 @@ export class CombatSystem {
         }
       } else if (alive && g.mode === 'playing' && pointHitsShip(b.x, b.y, b.z, pl.box)) {
         if (!g.god) {
-          pl.hp = applyDamage(pl.hp, b.damage);
+          const hull = b.damage * AMMO[b.ammo].hull;
+          pl.hp = applyDamage(pl.hp, hull);
           g.ps.hp = pl.hp;
-          if (g.telemetry.enabled) g.telemetry.taken(b.damage);
-          this.noteDamage(pl, b.damage, true);
+          const lost = crewLoss(b.damage, b.ammo, pl.crew, g.rng);
+          if (lost > 0) {
+            pl.crew -= lost;
+            g.ps.crew = pl.crew;
+            this.crewLostAcc += lost;
+          }
+          pl.sailDmg = addSailDamage(pl.sailDmg, b.damage, b.ammo);
+          if (g.telemetry.enabled) g.telemetry.taken(hull);
+          this.noteDamage(pl, hull, true);
         }
         g.effects.hit(b.x, Math.max(2, b.y), b.z);
         g.cam.addShake(1.4);

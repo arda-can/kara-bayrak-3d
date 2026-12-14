@@ -77,15 +77,18 @@ export function broadsideShots(
   side: Side,
   rng: Rng,
   aimOffset = 0,
+  opts: { rangeMult?: number; spreadDeg?: number } = {},
 ): Shot[] {
   const c = CONFIG.combat;
+  const rangeMult = opts.rangeMult ?? 1;
+  const spread = opts.spreadDeg ?? 0;
   const half = (c.arcDeg / 2) * DEG;
   const base = beamHeading(p.heading, side);
   const fx = Math.sin(p.heading);
   const fz = Math.cos(p.heading);
   const bx = Math.sin(base);
   const bz = Math.cos(base);
-  const vy = launchVerticalSpeed();
+  const vy = launchVerticalSpeed(c.range * rangeMult);
   const shots: Shot[] = [];
   for (let i = 0; i < cannons; i++) {
     // -0.5..0.5: gövde boyunca konum (kıçtan başa)
@@ -94,7 +97,7 @@ export function broadsideShots(
     // Baştaki toplar hafif öne, kıçtakiler hafif arkaya bakar (yelpaze)
     const fanSign = side === 'port' ? -1 : 1;
     const fan = fanSign * t * c.fanDeg * DEG;
-    const jitter = randRange(rng, -c.jitterDeg, c.jitterDeg) * DEG;
+    const jitter = randRange(rng, -c.jitterDeg - spread, c.jitterDeg + spread) * DEG;
     const off = clamp(aimOffset + fan + jitter, -half, half);
     const dir = base + off;
     const speed = c.ballSpeed * randRange(rng, 0.96, 1.04);

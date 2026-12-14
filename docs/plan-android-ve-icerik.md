@@ -86,9 +86,9 @@ Kürekli gemiler rüzgârsız da ilerler ama mürettebata çok bağlıdır. (Baz
 | # | Adım | Durum |
 |---|---|---|
 | 0 | Karayip arşivi, plan | ✅ |
-| 1 | Dokunmatik kontroller, yatay/tam ekran, mobil arayüz ve performans profili | |
-| 2 | Akdeniz dünyası: kara maskesi, parçalı arazi, yeni stil, çarpışma, limanlar, haritalar | |
-| 3 | Mürettebat, mermi + barut, nam/korku | |
+| 1 | Dokunmatik kontroller, yatay/tam ekran, mobil arayüz ve performans profili | ✅ |
+| 2 | Akdeniz dünyası: kara maskesi, parçalı arazi, yeni stil, çarpışma, limanlar, haritalar | ✅ |
+| 3 | Mürettebat, mermi + barut, nam/korku | ✅ |
 | 4 | Taraflar ve 10 korsan grubu, gruba katılma, saldırgan korsanlar | |
 | 5 | Karaya akın, kıyı kaleleri ve bombardıman | |
 | 6 | 22 mal, 15 gemi, yolculuk geçişi | |

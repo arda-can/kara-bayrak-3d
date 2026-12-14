@@ -17,6 +17,8 @@ export interface AiWorld {
   islands: readonly IslandDef[];
   fire(e: Enemy, side: Side, aimOffset: number): void;
   onSurrender(e: Enemy): void;
+  /** Tüccarlar oyuncudan korkuyor mu (Nam seviyesine bağlı). */
+  merchantFear?: boolean;
 }
 
 /** Karadan ve harita kenarından kaçınacak şekilde istenen yönü düzeltir (ileriye bakan sondalar). */
@@ -70,6 +72,7 @@ export function updateEnemy(e: Enemy, w: AiWorld): void {
     detectRange: e.def.detectRange,
     loseRange: e.def.loseRange,
     alertTime: CONFIG.ai.alertTime,
+    fearsPlayer: w.merchantFear,
   });
   if (next !== prev) {
     e.ai = next;

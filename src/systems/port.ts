@@ -25,6 +25,7 @@ export class PortSystem {
     g.ps.hp = g.player.hp;
     g.player.kin.speed = 0;
     g.player.kin.sail = 0;
+    g.player.sailDmg = 0; // limanda yelkenler yamanır
     this.portLock = isl.id;
     g.portVisits++;
     g.save();

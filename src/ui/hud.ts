@@ -1,4 +1,6 @@
 import { el, fmt } from './dom';
+import { k } from './device';
+import { namLevel, namTitle } from '../logic/crew';
 
 export type NoteKind = 'info' | 'good' | 'bad';
 
@@ -39,6 +41,12 @@ export interface HudData {
   reloadStarboard: number;
   hint: string;
   god: boolean;
+  crew: number;
+  maxCrew: number;
+  nam: number;
+  /** Seçili mühimmatın kısa adı. */
+  ammo: string;
+  powder: number;
 }
 
 const SAIL_NAMES = ['Dur', 'Yarım', 'Tam'];
@@ -60,6 +68,8 @@ export class Hud {
   private readonly reloadBox: Record<'port' | 'starboard', HTMLElement>;
   private readonly hint: HTMLElement;
   private readonly stars: HTMLElement;
+  private readonly crew: HTMLElement;
+  private readonly ammo: HTMLElement;
   private lastText = new Map<HTMLElement, string>();
 
   constructor(parent: HTMLElement) {
@@ -85,9 +95,11 @@ export class Hud {
     for (let i = 0; i < 2; i++) this.sailPips.push(el('i', 'pip', undefined, pips));
     this.sailLabel = el('span', '', 'Dur', sailRow);
 
-    // Ün yıldızları [Faz 2]: yer ayrıldı, şimdilik gizli
+    const crewRow = el('div', 'hud-row crew-row', undefined, tl);
+    this.crew = el('span', '', '', crewRow);
+    this.ammo = el('span', 'dim ammo', '', crewRow);
+    // Nam seviyesi ve unvan
     this.stars = el('div', 'hud-row stars', '', tl);
-    this.stars.hidden = true;
 
     const bottom = el('div', 'hud-bottom', undefined, this.root);
     const mkReload = (key: string, name: string) => {
@@ -149,6 +161,12 @@ export class Hud {
       this.reloadFill[side].style.width = `${Math.max(0, Math.min(1, v)) * 100}%`;
       this.reloadBox[side].classList.toggle('ready', v >= 1);
     }
+
+    this.text(this.crew, `Tayfa ${d.crew}/${d.maxCrew}`);
+    this.crew.classList.toggle('low', d.maxCrew > 0 && d.crew / d.maxCrew < 0.6);
+    this.text(this.ammo, `${k('R · ', '')}${d.ammo} · Barut ${d.powder}`);
+    const lv = namLevel(d.nam);
+    this.text(this.stars, `Nam ${lv} · ${namTitle(lv)}`);
 
     this.text(this.hint, d.hint);
     this.hint.classList.toggle('show', d.hint.length > 0);

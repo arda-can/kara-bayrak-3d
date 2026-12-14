@@ -106,7 +106,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await sleep(500);
   check('menü açıkken zaman akmaz', (await ev(page, () => window.game.timeSec)) === t1);
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
-  check('sekmeler: Pazar, Tersane, Gemiler, Onarım (Meyhane henüz yok)', tabs === 'Pazar,Tersane,Gemiler,Onarım', tabs);
+  check('sekmeler: Pazar, Tersane, Gemiler, Meyhane, Onarım', tabs === 'Pazar,Tersane,Gemiler,Meyhane,Onarım', tabs);
   check('oyuncu metninde "Faz"/"ilerideki sürüm" yok', await ev(page, () => !/Faz \d|ilerideki sürüm/.test(document.querySelector('.port-panel').textContent)));
 
   await clickText(page, '.port-body .btn', 'Al 5');
@@ -127,6 +127,13 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await ev(page, () => document.querySelector('.repair .btn').click());
   const after = await ev(page, () => ({ hp: window.game.ps.hp, max: window.game.player.maxHp }));
   check('onarım canı doldurur', after.hp > before && after.hp === after.max, `${before} → ${after.hp}/${after.max}`);
+
+  // Meyhane: ölen tayfanın yerine adam al
+  await ev(page, () => { const g = window.game; g.ps.crew = 3; g.ps.gold = Math.max(g.ps.gold, 500); });
+  await clickText(page, '.tab', 'Meyhane');
+  await ev(page, () => [...document.querySelectorAll('.port-body .btn')].find((b) => b.textContent.startsWith('Kadroyu')).click());
+  const crew = await ev(page, () => ({ crew: window.game.ps.crew, pl: window.game.player.crew, max: window.game.player.maxCrew }));
+  check('meyhanede kadro doldurulur', crew.crew === crew.max && crew.pl === crew.max, JSON.stringify(crew));
 
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.game.mode === 'playing');
@@ -447,7 +454,7 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
     g.ps.hp = 1;
     const k = g.player.kin;
     for (let i = 0; i < 2; i++) {
-      g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
+      g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, ammo: 'ball', fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
     }
     g.combat.stepBalls(1 / 60, true);
     return { gold: g.ps.gold, deaths: g.ps.stats.deaths, mode: g.mode };
@@ -468,7 +475,7 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
     g.player.hp = 1;
     g.ps.hp = 1;
     const k = g.player.kin;
-    g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
+    g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, ammo: 'ball', fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
     g.step(1 / 60);
     return { mode: g.mode, portOpen: g.portMenu.isOpen };
   });
@@ -561,6 +568,25 @@ scenario('oynanış kaydı: kapalıyken çalışmaz, açıkken sonuçları deği
   await ev(on.page, () => [...document.querySelectorAll('.setting.choice')].find((r) => r.textContent.includes('Oynanış kaydı')).querySelectorAll('.btn')[0].click());
   check('kapatınca ayar anahtarı silinir', await ev(on.page, () => localStorage.getItem('karaBayrak.telemetry.enabled') === null && !window.game.telemetry.enabled));
   await on.page.close();
+});
+
+scenario('mühimmat ve barut', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { window.game.ps.cargo.powder = 1; });
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.game.ps.ammo === 'chain', { timeout: 5000 });
+  check('R mühimmatı değiştirir (zincirli gülle)', true);
+  check('HUD mühimmatı gösterir', await ev(page, () => /Zincir/.test(document.querySelector('.crew-row .ammo')?.textContent ?? '')));
+  await ev(page, () => window.game.combat.fire(window.game.player, 'port', 0, true));
+  const a = await ev(page, () => ({ powder: window.game.ps.cargo.powder, chain: window.game.balls.filter((b) => b.ammo === 'chain').length }));
+  check('zincirli salvo barut harcar', a.powder === 0 && a.chain > 0, JSON.stringify(a));
+  await ev(page, () => { const p = window.game.player; p.reload.starboard = 0; window.game.combat.fire(p, 'starboard', 0, true); });
+  check('barut bitince gülleye geçer', await ev(page, () => window.game.ps.ammo === 'ball'));
+  check('nam satırı görünür', await ev(page, () => /Nam 1/.test(document.querySelector('.hud .stars')?.textContent ?? '')));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
 });
 
 // ------------------------------------------------------------------ çalıştırıcı

@@ -1,4 +1,5 @@
 import { changeSail } from '../logic/sailing';
+import { AMMO, nextAmmo } from '../logic/crew';
 import type { Game } from '../game';
 
 /** Klavye ve fare girdisini oyun moduna göre yorumlar (menüler, harita, liman, oyun içi tuşlar). */
@@ -24,6 +25,11 @@ export class Controls {
         }
         if (inp.wasPressed('KeyW')) pl.kin.sail = changeSail(pl.kin.sail, 1);
         if (inp.wasPressed('KeyS')) pl.kin.sail = changeSail(pl.kin.sail, -1);
+        if (inp.wasPressed('KeyR')) {
+          g.ps.ammo = nextAmmo(g.ps.ammo);
+          const a = AMMO[g.ps.ammo];
+          g.notes.push(`${a.name}: ${a.desc}${a.powder > 0 ? ` (barut: ${g.ps.cargo.powder})` : ''}`, 'info');
+        }
         if (inp.wasPressed('KeyF')) {
           if (g.port.boardTarget) g.combat.board(g.port.boardTarget);
           else if (g.port.reopenPort) g.port.open(g.port.reopenPort);

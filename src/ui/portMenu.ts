@@ -7,6 +7,7 @@ import { buyShip, shipOffers, tradeInValue } from '../logic/shipyard';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades';
 import { buyGoods, buyPrice, cargoUsed, sellGoods, sellPrice, type MarketState } from '../logic/economy';
 import type { PlayerState } from '../logic/player';
+import { MERCHANT_FEAR_LEVEL, RECRUIT_PRICE, merchantsFear, namLevel, namProgress, namTitle, recruit } from '../logic/crew';
 import { buyUpgrade, checkUpgrade, computeStats, missingHp, repair, repairCost } from '../logic/upgrades';
 import { button, el, fmt } from './dom';
 import type { NoteKind } from './hud';
@@ -26,8 +27,6 @@ export interface PortApi {
   spent(kind: 'trade' | 'repair' | 'upgrade' | 'ship', gold: number): void;
 }
 
-/** Meyhane içeriği hazır olunca true yapılır. */
-const TAVERN_READY = false;
 
 type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair';
 const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım' };
@@ -87,8 +86,8 @@ export class PortMenu {
     if (s.market) tabs.push('market');
     if (s.shipyard) tabs.push('shipyard');
     if (s.shipSales && s.shipSales.length > 0) tabs.push('ships');
-    // Meyhane (mürettebat, söylentiler) henüz yok: boş bir sekme göstermiyoruz.
-    if (s.tavern && TAVERN_READY) tabs.push('tavern');
+    // Her limanda adam bulunur; meyhanesi olmayan küçük limanlarda daha pahalı
+    tabs.push('tavern');
     if (s.repair) tabs.push('repair');
     return tabs;
   }
@@ -100,7 +99,7 @@ export class PortMenu {
     const stats = computeStats(p.shipId, p.upgrades);
     this.title.textContent = isl.name;
     this.sub.textContent = isl.description;
-    this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}`;
+    this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}  ·  Tayfa ${p.crew}/${stats.crew}`;
 
     this.tabs.replaceChildren();
     for (const t of this.availableTabs()) {
@@ -115,7 +114,7 @@ export class PortMenu {
     if (this.tab === 'market') this.renderMarket(isl, p, stats.cargo);
     else if (this.tab === 'shipyard') this.renderShipyard(isl, p);
     else if (this.tab === 'ships') this.renderShips(isl, p);
-    else if (this.tab === 'tavern') this.renderTavern();
+    else if (this.tab === 'tavern') this.renderTavern(isl, p, stats.crew);
     else this.renderRepair(isl, p);
   }
 
@@ -248,8 +247,32 @@ export class PortMenu {
     el('div', 'dim note-line', 'Büyük gemi: daha fazla can, top ve ambar; ama daha yavaş ve hantal. En büyüğü Amiral Gemisi.', this.body);
   }
 
-  private renderTavern(): void {
-    el('div', 'tavern', 'Meyhane bugün kapalı.', this.body);
+  private renderTavern(isl: IslandDef, p: PlayerState, maxCrew: number): void {
+    const price = isl.services.tavern ? RECRUIT_PRICE : Math.round(RECRUIT_PRICE * 1.5);
+    const box = el('div', 'repair', undefined, this.body);
+    el('div', '', `Tayfa: ${p.crew} / ${maxCrew}`, box);
+    el('div', 'dim', `Adam başı ${price} altın${isl.services.tavern ? '' : ' (meyhane yok, köyden adam: pahalı)'}. Az tayfayla toplar yavaş dolar, çok azla gemi de yavaşlar.`, box);
+    const room = maxCrew - p.crew;
+    const row = el('div', 'hud-row', undefined, box);
+    for (const n of [5, 20]) {
+      const b = button(`+${n} adam · ${fmt(n * price)}`, () => this.hire(p, n, maxCrew, price), 'btn small', row);
+      b.disabled = room <= 0 || p.gold < price;
+    }
+    const full = Math.min(room, Math.floor(p.gold / price));
+    const b = button(room <= 0 ? 'Kadro tam' : `Kadroyu doldur (${full}) · ${fmt(full * price)}`, () => this.hire(p, room, maxCrew, price), 'btn wide', box);
+    b.disabled = full <= 0;
+    const lv = namLevel(p.nam);
+    el('div', 'dim note-line', `Nam: seviye ${lv} · ${namTitle(lv)} (${Math.round(namProgress(p.nam) * 100)}%). ${merchantsFear(lv) ? 'Tüccarlar bayrağından korkuyor.' : `Seviye ${MERCHANT_FEAR_LEVEL}'e kadar tüccarlar senden korkmaz.`}`, this.body);
+  }
+
+  private hire(p: PlayerState, n: number, maxCrew: number, price: number): void {
+    this.act(() => {
+      const r = recruit(p, n, maxCrew, price);
+      if (r.hired > 0) {
+        this.api.spent('repair', r.cost);
+        this.api.notify(`${r.hired} adam gemiye katıldı: -${fmt(r.cost)} altın`, 'good');
+      }
+    });
   }
 
   private renderRepair(isl: IslandDef, p: PlayerState): void {

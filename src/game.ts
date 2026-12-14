@@ -16,6 +16,7 @@ import { applyDeathPenalty, dayOf, inPortZone } from './logic/rules';
 import { applyWorldBounds, stepKinematics } from './logic/sailing';
 import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
+import { AMMO, merchantsFear, namLevel, namTitle } from './logic/crew';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
 import { FixedLoop } from './loop';
 import { FollowCamera } from './render/camera';
@@ -436,11 +437,12 @@ export class Game {
       turnRate: this.stats.turnRate,
       hp: this.ps.hp,
       maxHp: this.stats.maxHp,
-      crew: this.stats.crew,
+      crew: Math.min(this.ps.crew, this.stats.crew),
       cannonsPerSide: this.stats.cannonsPerSide,
       damage: CONFIG.combat.baseDamage * this.stats.damageMult,
       reloadSec: this.stats.reloadSec,
     });
+    this.player.maxCrew = this.stats.crew;
     this.guide = buildBroadsideGuide(CONFIG.combat.range, CONFIG.combat.fanDeg + CONFIG.combat.jitterDeg * 2, def.width);
     this.player.view.root.add(this.guide.group);
     this.scene.add(this.player.view.root);
@@ -451,8 +453,10 @@ export class Game {
   refreshPlayerStats(): void {
     this.stats = computeStats(this.ps.shipId, this.ps.upgrades);
     const pl = this.player;
-    pl.handling.maxSpeed = this.stats.maxSpeed;
+    pl.baseMaxSpeed = pl.handling.maxSpeed = this.stats.maxSpeed;
     pl.handling.turnRate = this.stats.turnRate;
+    pl.maxCrew = this.stats.crew;
+    pl.crew = this.ps.crew = Math.min(this.ps.crew, this.stats.crew);
     pl.maxHp = this.stats.maxHp;
     pl.hp = this.ps.hp;
     pl.damage = CONFIG.combat.baseDamage * this.stats.damageMult;
@@ -519,6 +523,17 @@ export class Game {
     this.menus.showMain();
   }
 
+  /** Nam puanı ekler, seviye atlayınca bildirir. */
+  gainNam(n: number): void {
+    const before = namLevel(this.ps.nam);
+    this.ps.nam += n;
+    const after = namLevel(this.ps.nam);
+    if (after > before) {
+      this.notes.push(`Namın yürüdü! Seviye ${after}: ${namTitle(after)}`, 'good');
+      if (!merchantsFear(before) && merchantsFear(after)) this.notes.push('Tüccarlar artık bayrağını görünce kaçıyor', 'info');
+    }
+  }
+
   die(): void {
     if (this.mode === 'dead') return; // aynı adımdaki ikinci isabet cezayı tekrarlamaz
     this.mode = 'dead';
@@ -567,6 +582,7 @@ export class Game {
     if (alive) {
       const target = this.input.steer();
       pl.rudder = moveToward(pl.rudder, target, CONFIG.sailing.rudderRate * dt);
+      pl.tickRigging(dt);
       stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt);
       this.borderDepth = applyWorldBounds(pl.kin, dt);
       if (resolveLandCollision(pl.kin, pl.length * 0.32)) pl.kin.speed = Math.min(pl.kin.speed, 5);
@@ -745,12 +761,17 @@ export class Game {
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
         hint: this.mode === 'playing' ? this.port.hint : '',
         god: this.god,
+        crew: pl.crew,
+        maxCrew: pl.maxCrew,
+        nam: this.ps.nam,
+        ammo: AMMO[this.ps.ammo].short,
+        powder: this.ps.cargo.powder,
       });
       this.touch.update({
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
         action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.reopenPort ? 'Liman' : null,
-        ammo: '',
+        ammo: AMMO[this.ps.ammo].short,
       });
       if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.yaw } });
 

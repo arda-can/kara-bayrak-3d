@@ -1231,3 +1231,9 @@ body.is-touch #game canvas {
     top: 46%;
   }
 }
+
+/* Tayfa, mühimmat, nam */
+.crew-row { justify-content: space-between; gap: 10px; font-size: 13px; }
+.crew-row .low { color: #ff9b7a; }
+.crew-row .ammo { font-size: 12px; }
+.hud .stars { font-size: 12px; color: #e8c872; letter-spacing: 0.02em; }

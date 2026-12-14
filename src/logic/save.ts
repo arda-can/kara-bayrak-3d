@@ -7,6 +7,7 @@ import { UPGRADE_IDS } from '../data/upgrades';
 import { CONFIG } from '../data/config';
 import type { MarketState } from './economy';
 import { clamp } from './mathx';
+import { AMMO } from './crew';
 import { createNewPlayer, type PlayerState } from './player';
 import { computeStats } from './upgrades';
 import type { WindState } from './wind';
@@ -59,6 +60,10 @@ function normalize(raw: any): SaveData {
   player.gold = Math.max(0, Math.floor(num(p.gold, def.gold)));
   const maxHp = computeStats(player.shipId, player.upgrades).maxHp;
   player.hp = clamp(num(p.hp, maxHp), 1, maxHp);
+  const maxCrew = computeStats(player.shipId, player.upgrades).crew;
+  player.crew = clamp(Math.floor(num(p.crew, maxCrew)), 0, maxCrew);
+  player.nam = Math.max(0, num(p.nam, 0));
+  if (!AMMO[player.ammo]) player.ammo = 'ball';
   if (!ISLAND_BY_ID[player.lastPort]) player.lastPort = def.lastPort;
   const disc: IslandId[] = Array.isArray(p.discovered) ? p.discovered.filter((id: IslandId) => !!ISLAND_BY_ID[id]) : [];
   player.discovered = [...new Set<IslandId>([...def.discovered, ...disc])];
