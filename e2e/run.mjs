@@ -56,7 +56,8 @@ scenario('yeni oyun ve temel kontroller', async ({ browser }) => {
   await waitSim(page, 1);
   await page.keyboard.up('KeyA');
   const h1 = await ev(page, () => window.game.player.kin.heading);
-  check('A iskeleye çevirir', h1 > h0 + 0.3, `${h0.toFixed(2)} → ${h1.toFixed(2)}`);
+  const turned = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)); // ±π sarmasına dayanıklı
+  check('A iskeleye çevirir', turned > 0.3, `${h0.toFixed(2)} → ${h1.toFixed(2)}`);
   await waitSim(page, 0.5);
   const cam = await ev(page, () => ({ yaw: window.game.cam.yaw, ship: window.game.player.kin.heading }));
   check('kamera geminin yönünü izler', Math.abs(Math.atan2(Math.sin(cam.yaw - cam.ship), Math.cos(cam.yaw - cam.ship))) < 0.6);
