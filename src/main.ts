@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { Game } from './game';
+import { isWater } from './world/land';
 
 const container = document.getElementById('game')!;
 const ui = document.getElementById('ui')!;
@@ -16,6 +17,7 @@ try {
 
   if (debug) {
     (window as unknown as { game: Game }).game = game;
+    (window as unknown as { isWater: typeof isWater }).isWater = isWater; // bot/testler için
     if (params.has('autostart')) game.newGame();
   }
   // Çevrimdışı oynanış ve "ana ekrana ekle" için (yalnızca üretim derlemesinde; otomatik testlerde değil)
