@@ -17,7 +17,7 @@ import { applyWorldBounds, stepKinematics } from './logic/sailing';
 import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
 import { applyDeed, driftRelations, navyHunts, type Deed } from './logic/relations';
-import { GROUPS, STATES, isState } from './data/factions';
+import { GROUPS, STATES, isState, type OwnerId } from './data/factions';
 import { AMMO, merchantsFear, namLevel, namTitle } from './logic/crew';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
 import { FixedLoop } from './loop';
@@ -37,6 +37,7 @@ import { CombatSystem } from './systems/combat';
 import { Controls } from './systems/controls';
 import { PortSystem } from './systems/port';
 import { SpawnSystem } from './systems/spawner';
+import { CoastSystem } from './systems/coast';
 import { ShipBars, type BarEntry } from './ui/shipBars';
 import { BigMap, Minimap, type MapData } from './ui/maps';
 import { Menus, loadSettings, type Settings } from './ui/menus';
@@ -108,6 +109,7 @@ export class Game {
   // Sistemler: Game bunları koordine eder
   readonly combat = new CombatSystem(this);
   readonly spawner = new SpawnSystem(this);
+  readonly coast = new CoastSystem(this);
   readonly port = new PortSystem(this);
   readonly controls = new Controls(this);
 
@@ -180,6 +182,11 @@ export class Game {
       day: () => dayOf(this.timeSec),
       changed: () => this.refreshPlayerStats(),
       closed: () => this.port.close(),
+      raid: (isl) => {
+        this.portMenu.close();
+        this.coast.startRaid(isl);
+      },
+      canRaid: (isl) => this.coast.canRaid(isl),
       notify: (t, k) => this.notes.push(t, k),
       sold: (gold, units) => this.telemetry.sale(gold, units),
       spent: (kind, gold) => this.telemetry.spend(kind, gold),
@@ -418,6 +425,9 @@ export class Game {
     this.combat.dmgAcc.clear();
     this.port.boardTarget = null;
     this.port.reopenPort = null;
+    this.port.raidTarget = null;
+    if (this.coast.forts.length === 0) this.coast.init(this.islands);
+    this.coast.reset();
   }
 
   removeShip(s: Ship): void {
@@ -527,15 +537,18 @@ export class Game {
 
   /** Bir tarafın gemisine yapılan iş: ilişkiler değişir, donanmalar tavır alır. */
   deed(e: Enemy, d: Deed): void {
-    if (!e.owner) return;
-    const wasHostile = navyHunts(this.ps.rel, e.owner);
-    const { expelled } = applyDeed(this.ps.rel, e.owner, d, this.ps.group);
+    if (e.owner) this.deedOwner(e.owner, d);
+  }
+
+  deedOwner(owner: OwnerId, d: Deed): void {
+    const wasHostile = navyHunts(this.ps.rel, owner);
+    const { expelled } = applyDeed(this.ps.rel, owner, d, this.ps.group);
     if (expelled && this.ps.group) {
       this.notes.push(`${GROUPS[this.ps.group].name} seni aralarından attı!`, 'bad');
       this.ps.group = null;
     }
-    if (!wasHostile && navyHunts(this.ps.rel, e.owner) && isState(e.owner)) {
-      this.notes.push(`${STATES[e.owner].name} donanması artık seni avlıyor`, 'bad');
+    if (!wasHostile && navyHunts(this.ps.rel, owner) && isState(owner)) {
+      this.notes.push(`${STATES[owner].name} donanması artık seni avlıyor`, 'bad');
     }
     this.spawner.refreshBehaviors();
   }
@@ -624,6 +637,7 @@ export class Game {
     // Savaş bu adımda oyuncuyu batırmış olabilir: sonraki işlemler güncel moda bakar
     const stillAlive = this.mode === 'playing';
     this.combat.stepCrates(dt, stillAlive);
+    this.coast.step(dt, stillAlive);
     if (stillAlive) this.port.step();
     this.spawner.step(dt);
     this.stepAmbientFx(dt);
@@ -789,7 +803,7 @@ export class Game {
       this.touch.update({
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
-        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.reopenPort ? 'Liman' : null,
+        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
         ammo: AMMO[this.ps.ammo].short,
       });
       if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.yaw } });
@@ -814,6 +828,7 @@ export class Game {
           faction: e.faction,
         });
       }
+      this.coast.barEntries(fx, fz, BAR_DIST, entries);
       this.bars.update(this.cam.camera, entries, frameDt);
       this.combat.flushDamage(frameDt);
     }

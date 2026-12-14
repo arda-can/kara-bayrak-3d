@@ -1246,3 +1246,5 @@ body.is-touch #game canvas {
 .rel-table tr.mine td:first-child { color: #e8c872; }
 .rel-table .good { color: #8fd18f; }
 .rel-table .bad { color: #ff9b7a; }
+.raid-box { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.btn.danger { background: #7a2318; border-color: #b0402e; }

@@ -61,6 +61,11 @@ export class CombatSystem {
     else this.dmgAcc.set(ship.id, { ship, dmg, t: 0.3, taken });
   }
 
+  /** Kaleye inen hasar: kalenin üstünde sayı olarak görünür. */
+  noteFortDamage(f: { x: number; y: number; z: number }, dmg: number): void {
+    this.g.bars.pop(f.x, f.y + 10, f.z, `-${Math.max(1, Math.round(dmg))}`, 'dealt');
+  }
+
   /** Kısa sürede ölen tayfa tek bildirimde toplanır. */
   crewLostAcc = 0;
   private crewNoteT = 0;
@@ -280,9 +285,10 @@ export class CombatSystem {
       }
 
       if (!b.dead) {
-        // Karaya çarpan gülle toz kaldırır
+        // Karaya çarpan gülle toz kaldırır; kaleye düşerse hasar verir
         if (b.y < 200 && coastDist(b.x, b.z) > -2 && b.y <= terrainHeight(b.x, b.z) + 0.5) {
           g.effects.smoke(b.x, Math.max(3, b.y), b.z, 0xcbb98a);
+          if (b.fromPlayer && g.coast.ballHitLand(b.x, b.z, b.damage * AMMO[b.ammo].hull)) g.effects.hit(b.x, Math.max(3, b.y), b.z);
           b.dead = true;
         }
       }

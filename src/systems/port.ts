@@ -16,6 +16,8 @@ export class PortSystem {
   hint = '';
   boardTarget: Enemy | null = null;
   reopenPort: IslandDef | null = null;
+  /** Akın yapılabilecek düşman liman. */
+  raidTarget: IslandDef | null = null;
 
   constructor(private readonly g: Game) {}
 
@@ -49,6 +51,7 @@ export class PortSystem {
     const pl = g.player.kin;
     this.hint = '';
     this.reopenPort = null;
+    this.raidTarget = null;
 
     // Keşif
     for (const isl of g.islands) {
@@ -78,8 +81,16 @@ export class PortSystem {
 
     if (this.boardTarget) {
       this.hint = k(`F: ${this.boardTarget.name} — borda et ve ganimeti al`, `${this.boardTarget.name}: Yağmala'ya bas`);
-    } else if (zone && portClosed(zone, g.ps.rel)) {
-      this.hint = `${zone.name} limanı sana kapalı: ${ownerName(portOwner(zone)!)} seninle kan davalı`;
+    } else if (g.coast.raid) {
+      this.hint = g.coast.raidHint();
+    } else if (zone && g.coast.hostilePort(zone)) {
+      if (g.coast.canRaid(zone)) {
+        this.raidTarget = zone;
+        this.hint = g.coast.raidPrompt(zone);
+      } else {
+        const o = portOwner(zone);
+        this.hint = portClosed(zone, g.ps.rel) && o ? `${zone.name} limanı sana kapalı: ${ownerName(o)} seninle kan davalı` : `${zone.name} sana düşman: limana giremezsin`;
+      }
     } else if (zone && this.portLock !== zone.id) {
       if (canDock(zone, pl.x, pl.z, pl.speed)) {
         this.open(zone);

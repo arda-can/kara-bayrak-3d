@@ -70,6 +70,10 @@ function normalize(raw: any): SaveData {
   for (const id of Object.keys(player.rel) as (keyof typeof player.rel)[]) {
     player.rel[id] = clamp(num(p.rel?.[id], player.rel[id]), -100, 100);
   }
+  const dayMap = (o: unknown) => Object.fromEntries(
+    Object.entries(o && typeof o === 'object' ? o : {}).filter(([id, v]) => !!ISLAND_BY_ID[id as IslandId] && typeof v === 'number' && Number.isFinite(v)),
+  );
+  player.raids = { raided: dayMap(p.raids?.raided), silenced: dayMap(p.raids?.silenced) };
   player.group = typeof p.group === 'string' && p.group in GROUPS ? p.group : null;
   if (!ISLAND_BY_ID[player.lastPort]) player.lastPort = def.lastPort;
   const disc: IslandId[] = Array.isArray(p.discovered) ? p.discovered.filter((id: IslandId) => !!ISLAND_BY_ID[id]) : [];

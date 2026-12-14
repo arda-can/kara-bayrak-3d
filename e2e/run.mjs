@@ -618,6 +618,48 @@ scenario('taraflar ve korsan grupları', async ({ browser }) => {
   await page.close();
 });
 
+scenario('kale bombardımanı ve akın', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  // Papalık ile kan davası: Ostia limanı kapalı, kale ateş eder
+  await ev(page, () => {
+    const g = window.game;
+    g.ps.rel.papal = -80;
+    const sp = g.portSpawn('ostia');
+    g.player.teleport(sp.x, sp.z, sp.heading);
+    g.land.update(sp.x, sp.z, true);
+    g.towns.update(sp.x, sp.z, true);
+    g.port.portLock = null;
+    g.god = true;
+  });
+  await waitSim(page, 4);
+  const fort = await ev(page, () => {
+    const g = window.game;
+    return { balls: g.coast.salvos, hint: document.querySelector('.hint')?.textContent, mode: g.mode };
+  });
+  check('düşman kale ateş açar', fort.balls > 0, JSON.stringify(fort));
+  check('kapalı limana girilmez, akın önerilir', fort.mode === 'playing' && /Askerlerini gönder/.test(fort.hint ?? ''), fort.hint);
+  // Bombardıman: kaleye gülle yağdır
+  const sil = await ev(page, () => {
+    const g = window.game;
+    const f = g.coast.forts.find((x) => x.isl.id === 'ostia');
+    for (let i = 0; i < 200 && f.hp > 0; i++) g.coast.ballHitLand(f.x, f.z, 10);
+    return { hp: f.hp, silenced: g.coast.isSilenced(f), nam: g.ps.nam };
+  });
+  check('bombardıman kaleyi susturur', sil.silenced && sil.nam > 0, JSON.stringify(sil));
+  const before = await ev(page, () => ({ gold: window.game.ps.gold, crew: window.game.player.crew }));
+  await page.keyboard.press('KeyF');
+  await page.waitForFunction(() => window.game.coast.raid !== null, { timeout: 5000 });
+  const during = await ev(page, () => window.game.player.crew);
+  check('askerler karaya çıkar (gemide tayfa azalır)', during < before.crew, `${before.crew} → ${during}`);
+  await page.waitForFunction(() => window.game.coast.raid === null, { timeout: 30000 });
+  const after = await ev(page, () => ({ gold: window.game.ps.gold, crew: window.game.player.crew, raided: window.game.ps.raids.raided.ostia }));
+  check('akın biter, askerler döner ve kasaba yağmalandı sayılır', after.crew > during && after.raided !== undefined, JSON.stringify({ before, after }));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
 // ------------------------------------------------------------------ çalıştırıcı
 
 const server = await startServer();

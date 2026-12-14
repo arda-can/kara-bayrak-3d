@@ -32,6 +32,7 @@ export class Controls {
         }
         if (inp.wasPressed('KeyF')) {
           if (g.port.boardTarget) g.combat.board(g.port.boardTarget);
+          else if (g.port.raidTarget) g.coast.startRaid(g.port.raidTarget);
           else if (g.port.reopenPort) g.port.open(g.port.reopenPort);
         }
         if (inp.wheel !== 0) g.cam.zoom(inp.wheel, g.settings.cameraSensitivity);

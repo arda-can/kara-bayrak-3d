@@ -1,4 +1,5 @@
-import { GROUPS, GROUP_IDS, STATES, STATE_IDS } from '../data/factions';
+import { GROUPS, GROUP_IDS, STATES, STATE_IDS, ownerName } from '../data/factions';
+import { portOwner } from '../logic/relations';
 import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLabel } from '../logic/relations';
 import { CONFIG } from '../data/config';
 import { GOODS, GOOD_IDS } from '../data/goods';
@@ -21,6 +22,9 @@ export interface PortApi {
   /** Oyuncu durumu değişti (istatistikleri ve HUD'ı tazele). */
   changed(): void;
   closed(): void;
+  /** Bu kasabaya akın başlat (menü kapanır). */
+  raid(isl: IslandDef): void;
+  canRaid(isl: IslandDef): boolean;
   notify(text: string, kind?: NoteKind): void;
   /** Oyuncunun gemisi değişti: modeli ve değerleri yeniden kur. */
   shipChanged(): void;
@@ -266,6 +270,12 @@ export class PortMenu {
     const lv = namLevel(p.nam);
     el('div', 'dim note-line', `Nam: seviye ${lv} · ${namTitle(lv)} (${Math.round(namProgress(p.nam) * 100)}%). ${merchantsFear(lv) ? 'Tüccarlar bayrağından korkuyor.' : `Seviye ${MERCHANT_FEAR_LEVEL}'e kadar tüccarlar senden korkmaz.`}`, this.body);
     this.renderFactions(isl, p);
+    if (!isl.safeHarbor && this.api.canRaid(isl)) {
+      const rb = el('div', 'raid-box', undefined, this.body);
+      const o = portOwner(isl);
+      el('div', 'dim', `Kasabaya akın: tayfanın 2/3'ü karaya çıkar.${o ? ` ${ownerName(o)} ile aran çok bozulur, kale ateş açar.` : ''}`, rb);
+      button('Askerlerini gönder (akın)', () => this.api.raid(isl), 'btn small danger', rb);
+    }
   }
 
   /** Bu limanın korsan grubu (katılma/ayrılma) ve tüm taraflarla ilişkiler. */
