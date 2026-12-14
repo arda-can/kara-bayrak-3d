@@ -16,7 +16,8 @@ import type { WindState } from './wind';
 
 /** Kayıt formatı değişince artır ve MIGRATIONS'a eski→yeni dönüşümü ekle. */
 export const SAVE_VERSION = 1;
-export const SAVE_KEY = 'karaBayrak.save';
+/** Akdeniz sürümünün kaydı; eski Karayip sürümü (/karayip/) 'karaBayrak.save' kullanır, ikisi karışmaz. */
+export const SAVE_KEY = 'karaBayrak.akdeniz.save';
 
 export interface SaveData {
   version: number;

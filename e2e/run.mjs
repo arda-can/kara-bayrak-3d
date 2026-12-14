@@ -233,7 +233,7 @@ scenario('ölüm: ceza ve yeniden doğma', async ({ browser }) => {
     g.die();
   });
   check('batarken mod "dead"', (await ev(page, () => window.game.mode)) === 'dead');
-  const saved = await ev(page, () => JSON.parse(localStorage.getItem('karaBayrak.save')));
+  const saved = await ev(page, () => JSON.parse(localStorage.getItem('karaBayrak.akdeniz.save')));
   check('ceza kayda hemen işlenir (sayfa yenileyerek kaçılamaz)', saved.player.gold === 700 && saved.player.cargo.wine === 0, `altın ${saved.player.gold}`);
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   const re = await ev(page, () => {
@@ -275,7 +275,7 @@ scenario('kayıt ve yükleme', async ({ browser }) => {
   // Bozuk kayıt oyunu çökertmez. Önce menüye dön (yenilerken oyun kendini kaydeder), sonra kaydı boz.
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !!window.game && document.querySelector('.menu-panel .btn'));
-  await ev(page, () => localStorage.setItem('karaBayrak.save', '{bozuk'));
+  await ev(page, () => localStorage.setItem('karaBayrak.akdeniz.save', '{bozuk'));
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !!window.game && document.querySelector('.menu-panel .btn'));
   check('bozuk kayıtta Devam Et kapalı, oyun açılır', await ev(page, () => [...document.querySelectorAll('.menu-panel .btn')].find((b) => b.textContent === 'Devam Et').disabled));
@@ -462,7 +462,7 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
   check('iki eşzamanlı ölümcül isabet: tek ceza (700 altın, 1 ölüm)', b1.gold === 700 && b1.deaths === 1 && b1.mode === 'dead', JSON.stringify(b1));
   // B3: batarken sayfa kapanışı doğma konumunu ezmez
   await ev(page, () => window.dispatchEvent(new Event('beforeunload')));
-  const sv = await ev(page, () => ({ ...JSON.parse(localStorage.getItem('karaBayrak.save')).pos, want: window.game.portSpawn('cezayir') }));
+  const sv = await ev(page, () => ({ ...JSON.parse(localStorage.getItem('karaBayrak.akdeniz.save')).pos, want: window.game.portSpawn('cezayir') }));
   check('batışta kapanış kaydı son liman konumunu yazar', Math.hypot(sv.x - sv.want.x, sv.z - sv.want.z) < 40, JSON.stringify(sv));
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   // B2: ölümle aynı adımda liman bölgesindeyse liman açılmaz
