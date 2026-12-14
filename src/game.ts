@@ -38,6 +38,7 @@ import { Controls } from './systems/controls';
 import { PortSystem } from './systems/port';
 import { SpawnSystem } from './systems/spawner';
 import { CoastSystem } from './systems/coast';
+import { VoyageSystem } from './systems/voyage';
 import { ShipBars, type BarEntry } from './ui/shipBars';
 import { BigMap, Minimap, type MapData } from './ui/maps';
 import { Menus, loadSettings, type Settings } from './ui/menus';
@@ -48,7 +49,7 @@ import { resolveLandCollision, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
 import { Ocean } from './world/ocean';
 
-export type Mode = 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead';
+export type Mode = 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead' | 'voyage';
 
 const FOG_NEAR = 330;
 const FOG_FAR = 1300;
@@ -110,6 +111,7 @@ export class Game {
   readonly combat = new CombatSystem(this);
   readonly spawner = new SpawnSystem(this);
   readonly coast = new CoastSystem(this);
+  voyage!: VoyageSystem;
   readonly port = new PortSystem(this);
   readonly controls = new Controls(this);
 
@@ -175,6 +177,14 @@ export class Game {
       if (this.mode !== 'map') return;
       this.bigMap.hide();
       this.mode = 'playing';
+    };
+    this.voyage = new VoyageSystem(this, ui);
+    this.bigMap.onPick = (id) => {
+      if (this.mode !== 'map') return false;
+      const isl = this.islands.find((i) => i.id === id)!;
+      this.bigMap.hide();
+      this.mode = 'playing';
+      return this.voyage.start(isl);
     };
     this.portMenu = new PortMenu(ui, {
       player: () => this.ps,
@@ -411,6 +421,18 @@ export class Game {
     this.port.portLock = this.islands.find((i) => inPortZone(i, p.x, p.z))?.id ?? null;
     // Dünyayı baştan doldur
     this.spawner.fillWorld();
+  }
+
+  /** Seyir sonunda (veya yarıda) gemiyi yeni yere koyar ve çevreyi yeniden kurar. */
+  arriveAt(x: number, z: number, heading: number): void {
+    this.clearEntities();
+    this.player.teleport(x, z, heading);
+    this.cam.snapTo(x, z, heading);
+    this.land.update(x, z, true);
+    this.towns.update(x, z, true);
+    this.port.portLock = this.islands.find((i) => inPortZone(i, x, z))?.id ?? null;
+    this.spawner.fillWorld();
+    this.save();
   }
 
   clearEntities(): void {
@@ -730,6 +752,7 @@ export class Game {
   frame(alpha: number, frameDt: number): void {
     this.controls.handle();
     this.frameCount++;
+    if (this.mode === 'voyage') this.voyage.update(frameDt);
     if (this.telemetry.enabled) this.telemetry.wall(frameDt, this.mode);
 
     const sim = this.mode === 'playing' || this.mode === 'dead';

@@ -336,7 +336,11 @@ export class BigMap {
   private size = 640;
   /** Dokunarak kapatma. */
   onClose: (() => void) | null = null;
+  /** Keşfedilmiş limana dokunuldu: true dönerse harita kapanır (seyir başladı). */
+  onPick: ((id: IslandId) => boolean) | null = null;
   private openedAt = 0;
+  private data: MapData | null = null;
+  private mapH = 0;
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'overlay bigmap', undefined, parent);
@@ -345,11 +349,29 @@ export class BigMap {
     el('h2', undefined, 'Deniz Haritası', panel);
     this.canvas = el('canvas', undefined, undefined, panel);
     this.ctx = setupCanvas(this.canvas, this.size);
+    this.canvas.addEventListener('click', (ev) => {
+      if (performance.now() - this.openedAt <= 400 || !this.data) return;
+      const r = this.canvas.getBoundingClientRect();
+      const s = this.size / WORLD_W;
+      const wx = ((ev.clientX - r.left) * (this.size / r.width)) / s - HALF_W;
+      const wz = ((ev.clientY - r.top) * (this.mapH / r.height)) / s - HALF_H;
+      let best: IslandDef | null = null;
+      let bd = 22 / s; // ~22 piksel
+      for (const i of this.data.islands) {
+        if (!this.data.discovered.includes(i.id)) continue;
+        const d = Math.hypot(i.townX - wx, i.townZ - wz);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+      if (best && this.onPick?.(best.id)) ev.stopPropagation();
+    });
     this.root.addEventListener('click', () => {
       // Açan dokunuşun 'click' olayı haritayı hemen kapatmasın
       if (performance.now() - this.openedAt > 400) this.onClose?.();
     });
-    el('div', 'dim center', 'M veya ESC ya da dokunarak kapat  ·  ? işaretli yerler henüz keşfedilmedi', panel);
+    el('div', 'dim center', 'Keşfettiğin bir limana dokun: oraya seyret  ·  M, ESC ya da boş yere dokun: kapat', panel);
   }
 
   get isOpen(): boolean {
@@ -363,6 +385,8 @@ export class BigMap {
     const h = Math.round(this.size / aspect);
     this.ctx = setupCanvas(this.canvas, this.size, h);
     drawMap(this.ctx, this.size, d, true, h);
+    this.data = d;
+    this.mapH = h;
     this.root.hidden = false;
     this.openedAt = performance.now();
   }

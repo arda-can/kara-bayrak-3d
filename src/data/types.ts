@@ -1,5 +1,14 @@
-export type GoodId = 'rum' | 'sugar' | 'spice' | 'silk' | 'powder';
-export type ShipId = 'sloop' | 'brigantine' | 'frigate' | 'galleon' | 'manowar' | 'flagship';
+export type GoodId =
+  | 'wheat' | 'salt' | 'fish' | 'cheese' | 'oil' | 'wine' | 'sugar'
+  | 'timber' | 'tar' | 'rope' | 'iron' | 'powder'
+  | 'cotton' | 'wool' | 'alum' | 'madder'
+  | 'silk' | 'velvet' | 'pepper' | 'glass' | 'coral' | 'amber' | 'silver';
+export type ShipId =
+  | 'kayik' | 'sloop' | 'tartane'
+  | 'kalyata' | 'brigantine' | 'pinas'
+  | 'sebek' | 'corvette' | 'carrack'
+  | 'kadirga' | 'frigate' | 'galleon'
+  | 'bastarda' | 'manowar' | 'flagship';
 export type UpgradeId = 'hull' | 'cannons' | 'sails' | 'rudder' | 'cargo' | 'gunCrew';
 export type IslandId =
   | 'cezayir' | 'cerbe' | 'tetuan' | 'tunus' | 'bicaye' | 'bona' | 'oran' | 'trablus' | 'kemikResifi'

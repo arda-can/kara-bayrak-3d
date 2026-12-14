@@ -254,7 +254,7 @@ describe('kurallar', () => {
     const p = createNewPlayer();
     p.gold = 1000;
     p.cargo.silk = 5;
-    p.cargo.rum = 3;
+    p.cargo.wine = 3;
     p.hp = 0;
     const res = applyDeathPenalty(p);
     expect(res).toEqual({ goldLost: 300, cargoLost: 8 });

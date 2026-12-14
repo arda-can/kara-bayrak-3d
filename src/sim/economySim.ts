@@ -1,3 +1,4 @@
+import { GOODS } from '../data/goods';
 /**
  * Ekonomi simülatörü (Three.js'ten bağımsız). Gerçek mantık modüllerini (pazar, ganimet, tersane,
  * ölüm cezası) kullanır; ölçülmemiş savaş/ölüm/arama süreleri `Assumptions` ile aralık olarak verilir.
@@ -135,7 +136,11 @@ export function simulate(opts: SimOptions): SimResult {
     let total = 0;
     for (const g of GOOD_IDS) {
       const n = player.cargo[g];
-      if (n > 0) total += sellGoods(player, market, isl, g, n, day()).total;
+      if (n <= 0) continue;
+      // Bu limanda alınmayan malı (yaklaşık) en yakın alıcıya sat
+      const buyer = isl.prices?.[g] !== undefined ? isl
+        : islands.filter((i) => i.prices![g] !== undefined).sort((x, y) => dist(isl.x, isl.z, x.x, x.z) - dist(isl.x, isl.z, y.x, y.z))[0];
+      if (buyer) total += sellGoods(player, market, buyer, g, n, day()).total;
     }
     res.income += total;
     return total;
@@ -330,7 +335,7 @@ export function expectedRaid(shipId: ShipId, a: Assumptions): { cycleSec: number
     inc += w * incomingOf(d);
     const prices = ISLAND_BY_ID.cezayir.prices!;
     let v = (d.loot.gold[0] + d.loot.gold[1]) / 2;
-    for (const e of d.loot.goods) v += e.chance * ((e.min + e.max) / 2) * prices[e.good] * CONFIG.economy.sellSpread;
+    for (const e of d.loot.goods) v += e.chance * ((e.min + e.max) / 2) * (prices[e.good] ?? GOODS[e.good].basePrice) * CONFIG.economy.sellSpread;
     loot += w * v;
   }
   const cycleSec = a.findSec + fight + 6;

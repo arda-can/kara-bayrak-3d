@@ -4,7 +4,7 @@ import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLab
 import { CONFIG } from '../data/config';
 import { GOODS, GOOD_IDS } from '../data/goods';
 import type { IslandDef } from '../data/islands';
-import { SHIPS } from '../data/ships';
+import { SHIPS, BRANCH_NAMES } from '../data/ships';
 import type { ShipId } from '../data/types';
 import { buyShip, shipOffers, tradeInValue } from '../logic/shipyard';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades';
@@ -139,10 +139,13 @@ export class PortMenu {
     const tb = el('tbody', undefined, undefined, table);
     const free = capacity - cargoUsed(p.cargo);
 
-    for (const g of GOOD_IDS) {
+    // Limanın alıp sattığı mallar; ambarda olup burada alınmayanlar en altta soluk gösterilir
+    const traded = GOOD_IDS.filter((g) => isl.prices![g] !== undefined);
+    const foreign = GOOD_IDS.filter((g) => isl.prices![g] === undefined && p.cargo[g] > 0);
+    for (const g of traded) {
       const bp = buyPrice(isl, g, day, m)!;
       const sp = sellPrice(isl, g, day, m)!;
-      const base = isl.prices![g];
+      const base = isl.prices![g]!;
       const tr = el('tr', undefined, undefined, tb);
       const name = el('td', 'good', undefined, tr);
       const dot = el('i', 'good-dot', undefined, name);
@@ -174,6 +177,15 @@ export class PortMenu {
         if (r.ok) this.api.notify(`${r.qty} ${GOODS[g].name} satıldı: +${fmt(r.total)} altın`, 'good');
       }), 'btn small', sellTd);
       s1.disabled = sAll.disabled = p.cargo[g] <= 0;
+    }
+    for (const g of foreign) {
+      const tr = el('tr', 'dim', undefined, tb);
+      const name = el('td', 'good', undefined, tr);
+      const dot = el('i', 'good-dot', undefined, name);
+      dot.style.background = GOODS[g].color;
+      el('span', undefined, GOODS[g].name, name);
+      el('td', 'num', String(p.cargo[g]), tr);
+      el('td', 'dim', 'Bu limanda alıcısı yok', tr).colSpan = 4;
     }
     el('div', 'dim note-line', 'Fiyatlar her gün ±%20 dalgalanır. Bir malı çok satarsan burada fiyatı geçici olarak düşer.', this.body);
   }
@@ -230,7 +242,7 @@ export class PortMenu {
     const eff = computeStats(p.shipId, p.upgrades);
     row(`${cur.name} (şu an)`, { ...cur, hp: eff.maxHp, maxSpeed: Math.round(eff.maxSpeed * 10) / 10, cargo: eff.cargo }, (td) => el('span', 'dim', 'Mevcut', td));
     for (const o of offers) {
-      row(SHIPS[o.id].name, SHIPS[o.id], (td) => {
+      row(`${SHIPS[o.id].name} · ${BRANCH_NAMES[SHIPS[o.id].branch]} ${SHIPS[o.id].tier}`, SHIPS[o.id], (td) => {
         if (o.reason === 'notLarger') {
           el('span', 'dim', 'Daha küçük', td);
           return;
@@ -250,7 +262,7 @@ export class PortMenu {
         b.disabled = !o.ok;
       });
     }
-    el('div', 'dim note-line', 'Büyük gemi: daha fazla can, top ve ambar; ama daha yavaş ve hantal. En büyüğü Amiral Gemisi.', this.body);
+    el('div', 'dim note-line', 'Kürekli gemiler hızlı ve çevik, kalabalık tayfayla borda ve akın için iyi; savaş gemileri dengeli; yük gemileri geniş ambarlı ama hantal. 5 kademe, aynı kademede kol değiştirebilirsin.', this.body);
   }
 
   private renderTavern(isl: IslandDef, p: PlayerState, maxCrew: number): void {

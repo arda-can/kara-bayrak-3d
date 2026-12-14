@@ -22,14 +22,15 @@ export function tradeInValue(shipId: ShipId): number {
   return Math.floor(SHIPS[shipId].price * SHIP_TRADE_IN_FRAC);
 }
 
-/** Bu adada, oyuncunun gemisinden daha büyük satılan gemiler (küçükten büyüğe) ve satın alınabilirlikleri. */
+/** Bu adada satılan, oyuncunun gemisiyle aynı ya da üst kademedeki gemiler (küçükten büyüğe) ve satın alınabilirlikleri. */
 export function shipOffers(player: PlayerState, island: IslandDef): ShipOffer[] {
   const sold = island.services.shipSales ?? [];
-  const cur = SHIP_ORDER.indexOf(player.shipId);
+  const cur = SHIPS[player.shipId].tier;
   return SHIP_ORDER.filter((id) => sold.includes(id)).map((id) => {
     const tradeIn = tradeInValue(player.shipId);
     const net = Math.max(0, SHIPS[id].price - tradeIn);
-    if (SHIP_ORDER.indexOf(id) <= cur) return { id, tradeIn, net, ok: false, reason: 'notLarger' as const };
+    // Aynı kademede başka kola ya da daha yüksek kademeye geçilebilir; küçülmek yok
+    if (id === player.shipId || SHIPS[id].tier < cur) return { id, tradeIn, net, ok: false, reason: 'notLarger' as const };
     // Geliştirmeler sıfırlanacağı için yeni geminin ambarı taban değerdir; taşınan yük sığmalı
     if (cargoUsed(player.cargo) > computeStats(id, emptyUpgrades()).cargo) return { id, tradeIn, net, ok: false, reason: 'cargo' as const };
     if (player.gold < net) return { id, tradeIn, net, ok: false, reason: 'gold' as const };

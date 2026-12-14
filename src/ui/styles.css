@@ -1248,3 +1248,13 @@ body.is-touch #game canvas {
 .rel-table .bad { color: #ff9b7a; }
 .raid-box { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .btn.danger { background: #7a2318; border-color: #b0402e; }
+
+/* Seyir geçişi */
+.overlay.voyage { background: radial-gradient(ellipse at center, rgba(8, 20, 34, 0.55), rgba(4, 10, 18, 0.88)); }
+.voyage-panel { width: min(560px, 92vw); display: flex; flex-direction: column; gap: 12px; }
+.voyage-track { position: relative; height: 14px; border-radius: 7px; background: rgba(60, 40, 20, 0.25); margin: 18px 10px 8px; }
+.voyage-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 7px; background: linear-gradient(90deg, #3d6e8f, #5fa0c4); }
+.voyage-ship { position: absolute; top: -22px; left: 0; transform: translateX(-50%); font-size: 26px; }
+.voyage-event { min-height: 1.4em; text-align: center; font-weight: 600; }
+.voyage-event.good { color: #2e6b2e; }
+.voyage-event.bad { color: #8b1a1a; }

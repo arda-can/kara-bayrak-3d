@@ -91,7 +91,7 @@ Kürekli gemiler rüzgârsız da ilerler ama mürettebata çok bağlıdır. (Baz
 | 3 | Mürettebat, mermi + barut, nam/korku | ✅ |
 | 4 | Taraflar ve 10 korsan grubu, gruba katılma, saldırgan korsanlar | ✅ |
 | 5 | Karaya akın, kıyı kaleleri ve bombardıman | ✅ |
-| 6 | 22 mal, 15 gemi, yolculuk geçişi | |
+| 6 | 23 mal, 15 gemi, yolculuk geçişi | ✅ |
 | 7 | **Oynanabilir dilim kontrolü:** 20–30 dk'lık oturum eğlenceli mi (bot + oynanış kaydı) | |
 | 8 | PWA, Pages yayını, Google Play paketi | |
 | 9 | Gerçek telefonda deneme, ince ayar | |

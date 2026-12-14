@@ -7,7 +7,7 @@ import { ISLAND_BY_ID, ISLANDS, activeIslands } from '../data/islands';
 import { SHIPS } from '../data/ships';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades';
 import { DEG, dist } from './mathx';
-import { createNewPlayer } from './player';
+import { createNewPlayer, emptyCargo } from './player';
 import {
   MIGRATIONS,
   SAVE_KEY,
@@ -31,9 +31,9 @@ const marti = ISLAND_BY_ID.cerbe;
 describe('veri tabloları (tasarım belgesiyle uyum)', () => {
   it('oyuncu gemileri tablosu', () => {
     expect(SHIPS.sloop).toMatchObject({ hp: 100, cannonsPerSide: 3, cargo: 20, crew: 12 });
-    expect(SHIPS.brigantine).toMatchObject({ hp: 220, cannonsPerSide: 6, cargo: 45, crew: 30, price: 2500, soldAt: 'cezayir' });
-    expect(SHIPS.frigate).toMatchObject({ hp: 450, cannonsPerSide: 11, cargo: 80, crew: 60, price: 9000, soldAt: 'istanbul' });
-    expect(SHIPS.galleon).toMatchObject({ hp: 800, cannonsPerSide: 16, cargo: 150, crew: 100, price: 25000, soldAt: 'istanbul' });
+    expect(SHIPS.brigantine).toMatchObject({ hp: 220, cannonsPerSide: 6, cargo: 45, crew: 30, price: 2500, tier: 2 });
+    expect(SHIPS.frigate).toMatchObject({ hp: 600, cannonsPerSide: 13, cargo: 90, crew: 70, price: 16000, tier: 4 });
+    expect(SHIPS.galleon).toMatchObject({ hp: 800, cannonsPerSide: 16, cargo: 160, crew: 100, price: 25000, tier: 4 });
     expect(SHIPS.manowar.price).toBeGreaterThan(SHIPS.galleon.price);
     expect(SHIPS.flagship.price).toBeGreaterThan(SHIPS.manowar.price);
     expect(SHIPS.flagship.cannonsPerSide).toBeGreaterThanOrEqual(30);
@@ -71,14 +71,14 @@ describe('veri tabloları (tasarım belgesiyle uyum)', () => {
     expect(ISLAND_BY_ID.cezayir.lat).toBeCloseTo(36.78, 1);
   });
 
-  it('5 mal var ve pazarı olan her adada hepsinin fiyatı tanımlı', () => {
-    expect(GOOD_IDS).toHaveLength(5);
+  it('23 mal var; pazarı olan her adada alınıp satılan malların fiyatı pozitif', () => {
+    expect(GOOD_IDS).toHaveLength(23);
     for (const isl of ISLANDS) {
       if (!isl.services.market) {
         expect(isl.prices).toBeNull();
         continue;
       }
-      for (const g of GOOD_IDS) expect(isl.prices![g]).toBeGreaterThan(0);
+      for (const g of GOOD_IDS) if (isl.prices![g] !== undefined) expect(isl.prices![g]).toBeGreaterThan(0);
     }
     expect(atol.services.market).toBe(false);
   });
@@ -336,7 +336,7 @@ describe('kayıt / yükleme', () => {
   it('eksik alanlar varsayılanla dolar, geçersiz değerler düzeltilir', () => {
     const raw = {
       version: SAVE_VERSION,
-      player: { gold: -50, hp: 9999, shipId: 'ucanGemi', upgrades: { hull: 99 }, cargo: { rum: 2.7, yok: 5 }, lastPort: 'atlantis' },
+      player: { gold: -50, hp: 9999, shipId: 'ucanGemi', upgrades: { hull: 99 }, cargo: { wine: 2.7, yok: 5 }, lastPort: 'atlantis' },
     };
     const loaded = deserialize(JSON.stringify(raw))!;
     expect(loaded.player.gold).toBe(0);
@@ -344,7 +344,7 @@ describe('kayıt / yükleme', () => {
     expect(loaded.player.upgrades.hull).toBe(CONFIG.upgrades.maxLevel);
     expect(loaded.player.upgrades.sails).toBe(0);
     expect(loaded.player.hp).toBe(computeStats('sloop', loaded.player.upgrades).maxHp);
-    expect(loaded.player.cargo).toEqual({ rum: 2, sugar: 0, spice: 0, silk: 0, powder: 0 });
+    expect(loaded.player.cargo).toEqual({ ...emptyCargo(), wine: 2 });
     expect(loaded.player.lastPort).toBe('cezayir');
     expect(loaded.player.discovered).toEqual(['cezayir']);
     expect(loaded.player.reputation).toBe(0);

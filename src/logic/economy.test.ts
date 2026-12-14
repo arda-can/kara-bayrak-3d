@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../data/config';
 import { ENEMIES } from '../data/enemies';
-import { GOOD_IDS } from '../data/goods';
+import { GOODS, GOOD_IDS } from '../data/goods';
 import { ISLAND_BY_ID, ISLANDS } from '../data/islands';
 import {
   advanceMarket,
@@ -17,7 +17,8 @@ import { generateLoot, isLootEmpty, lootUnits, sinkLoot, splitIntoCrates, takeLo
 import { createNewPlayer } from './player';
 import { mulberry32 } from './rng';
 
-const kizil = ISLAND_BY_ID.cezayir;
+// Alım-satım testleri için her malı alıp satan bir Cezayir pazarı
+const kizil = { ...ISLAND_BY_ID.cezayir, prices: Object.fromEntries(GOOD_IDS.map((g) => [g, ISLAND_BY_ID.cezayir.prices![g] ?? GOODS[g].basePrice])) };
 const marti = ISLAND_BY_ID.cerbe;
 const atol = ISLAND_BY_ID.modon;
 
@@ -37,28 +38,40 @@ describe('fiyatlar', () => {
 
   it('fiyatlar günden güne değişir', () => {
     const factors = new Set<number>();
-    for (let day = 1; day <= 10; day++) factors.add(dailyFactor(kizil, 'rum', day));
+    for (let day = 1; day <= 10; day++) factors.add(dailyFactor(kizil, 'wine', day));
     expect(factors.size).toBeGreaterThan(5);
   });
 
   it('pazarı olmayan adada fiyat yoktur', () => {
     const m = createMarket();
-    expect(buyPrice(atol, 'rum', 1, m)).toBeNull();
-    expect(sellPrice(atol, 'rum', 1, m)).toBeNull();
+    expect(buyPrice(atol, 'wine', 1, m)).toBeNull();
+    expect(sellPrice(atol, 'wine', 1, m)).toBeNull();
   });
 
   it('satış fiyatı her zaman alış fiyatının altındadır', () => {
     const m = createMarket();
     for (const g of GOOD_IDS) {
       for (let day = 1; day <= 20; day++) {
+        if (kizil.prices![g] === undefined) continue;
         expect(sellPrice(kizil, g, day, m)!).toBeLessThan(buyPrice(kizil, g, day, m)!);
       }
     }
   });
 
-  it("Martı Adası'nda şeker ucuz, baharat pahalıdır (taban fiyat)", () => {
-    expect(marti.prices!.sugar).toBeLessThan(kizil.prices!.sugar * 0.75);
-    expect(marti.prices!.spice).toBeGreaterThan(kizil.prices!.spice * 1.25);
+  it('bölgeler: Venedik camı Venedik\'te, karabiber İskenderiye\'de ucuz', () => {
+    const ven = ISLAND_BY_ID.venedik.prices!;
+    const isk = ISLAND_BY_ID.iskenderiye.prices!;
+    expect(ven.glass!).toBeLessThan(GOODS.glass.basePrice * 0.75);
+    expect(isk.pepper!).toBeLessThan(GOODS.pepper.basePrice * 0.75);
+    expect(ven.pepper!).toBeGreaterThan(isk.pepper! * 2);
+  });
+  it('23 mal; her pazar en az 10 mal alıp satar ve barut her yerde var', () => {
+    expect(GOOD_IDS.length).toBe(23);
+    for (const i of ISLANDS) {
+      if (!i.prices) continue;
+      expect(Object.keys(i.prices).length).toBeGreaterThanOrEqual(10);
+      expect(i.prices.powder).toBeDefined();
+    }
   });
 });
 
@@ -67,11 +80,11 @@ describe('alım satım', () => {
     const p = createNewPlayer();
     p.gold = 1000;
     const m = createMarket();
-    const price = buyPrice(kizil, 'rum', 1, m)!;
-    const r = buyGoods(p, m, kizil, 'rum', 1, 1, 20);
+    const price = buyPrice(kizil, 'powder', 1, m)!;
+    const r = buyGoods(p, m, kizil, 'powder', 1, 1, 20);
     expect(r).toMatchObject({ ok: true, qty: 1, total: price });
     expect(p.gold).toBe(1000 - price);
-    expect(p.cargo.rum).toBe(1);
+    expect(p.cargo.powder).toBe(1);
   });
 
   it('ambar dolunca fazlası alınamaz', () => {
@@ -100,24 +113,24 @@ describe('alım satım', () => {
   it('satış altın kazandırır; elde olmayandan fazlası satılamaz', () => {
     const p = createNewPlayer();
     p.gold = 0;
-    p.cargo.spice = 3;
+    p.cargo.velvet = 3;
     const m = createMarket();
-    const r = sellGoods(p, m, kizil, 'spice', 10, 1);
+    const r = sellGoods(p, m, kizil, 'velvet', 10, 1);
     expect(r.qty).toBe(3);
-    expect(p.cargo.spice).toBe(0);
+    expect(p.cargo.velvet).toBe(0);
     expect(p.gold).toBe(r.total);
-    expect(sellGoods(p, m, kizil, 'spice', 1, 1)).toMatchObject({ ok: false, reason: 'noStock' });
+    expect(sellGoods(p, m, kizil, 'velvet', 1, 1)).toMatchObject({ ok: false, reason: 'noStock' });
   });
 
   it('pazarı olmayan adada ve geçersiz miktarda işlem yapılmaz', () => {
     const p = createNewPlayer();
-    p.cargo.rum = 5;
+    p.cargo.powder = 5;
     const m = createMarket();
-    expect(sellGoods(p, m, atol, 'rum', 1, 1).reason).toBe('noMarket');
-    expect(buyGoods(p, m, atol, 'rum', 1, 1, 20).reason).toBe('noMarket');
-    expect(sellGoods(p, m, kizil, 'rum', 0, 1).reason).toBe('invalid');
-    expect(buyGoods(p, m, kizil, 'rum', -2, 1, 20).reason).toBe('invalid');
-    expect(p.cargo.rum).toBe(5);
+    expect(sellGoods(p, m, atol, 'powder', 1, 1).reason).toBe('noMarket');
+    expect(buyGoods(p, m, atol, 'powder', 1, 1, 20).reason).toBe('noMarket');
+    expect(sellGoods(p, m, kizil, 'powder', 0, 1).reason).toBe('invalid');
+    expect(buyGoods(p, m, kizil, 'powder', -2, 1, 20).reason).toBe('invalid');
+    expect(p.cargo.powder).toBe(5);
   });
 
   it('çok satınca fiyat düşer, alt sınırda durur', () => {
@@ -133,7 +146,7 @@ describe('alım satım', () => {
     expect(floor).toBeGreaterThanOrEqual(Math.floor(first * (1 - CONFIG.economy.pressureMax)) - 1);
     expect(floor).toBeGreaterThan(0);
     // Başka mal ve başka ada etkilenmez
-    expect(m.pressure['cezayir:rum']).toBeUndefined();
+    expect(m.pressure['cezayir:wine']).toBeUndefined();
     expect(m.pressure['cerbe:silk']).toBeUndefined();
   });
 
@@ -190,36 +203,36 @@ describe('ganimet', () => {
   it('borda: ganimetin tamamı alınır', () => {
     const p = createNewPlayer();
     p.gold = 10;
-    const loot: Loot = { gold: 120, goods: { silk: 2, rum: 3 } };
+    const loot: Loot = { gold: 120, goods: { silk: 2, powder: 3 } };
     const r = takeLoot(p, loot, 20);
     expect(r).toMatchObject({ gold: 120, units: 5, leftBehind: 0 });
     expect(p.gold).toBe(130);
     expect(p.cargo.silk).toBe(2);
-    expect(p.cargo.rum).toBe(3);
+    expect(p.cargo.powder).toBe(3);
   });
 
   it('ambar dolunca fazlası alınamaz; önce değerli mallar alınır, altın her zaman alınır', () => {
     const p = createNewPlayer();
     p.cargo.sugar = 17; // 20'lik ambarda 3 yer
-    const loot: Loot = { gold: 50, goods: { sugar: 4, silk: 2, spice: 2 } };
+    const loot: Loot = { gold: 50, goods: { sugar: 4, silk: 2, pepper: 2 } };
     const r = takeLoot(p, loot, 20);
     expect(r.units).toBe(3);
     expect(r.leftBehind).toBe(5);
     expect(p.cargo.silk).toBe(2);
-    expect(p.cargo.spice).toBe(1);
+    expect(p.cargo.pepper).toBe(1);
     expect(p.cargo.sugar).toBe(17);
     expect(cargoUsed(p.cargo)).toBe(20);
     expect(p.gold).toBe(150);
   });
 
   it('batırınca ganimetin yarısı kalır', () => {
-    const loot: Loot = { gold: 101, goods: { silk: 3, rum: 4, sugar: 1 } };
-    expect(sinkLoot(loot)).toEqual({ gold: 50, goods: { silk: 1, rum: 2 } });
-    expect(isLootEmpty(sinkLoot({ gold: 1, goods: { rum: 1 } }))).toBe(true);
+    const loot: Loot = { gold: 101, goods: { silk: 3, powder: 4, sugar: 1 } };
+    expect(sinkLoot(loot)).toEqual({ gold: 50, goods: { silk: 1, powder: 2 } });
+    expect(isLootEmpty(sinkLoot({ gold: 1, goods: { powder: 1 } }))).toBe(true);
   });
 
   it('sandıklara bölünce toplam korunur ve boş sandık olmaz', () => {
-    const loot: Loot = { gold: 100, goods: { silk: 2, rum: 5 } };
+    const loot: Loot = { gold: 100, goods: { silk: 2, powder: 5 } };
     const crates = splitIntoCrates(loot, 3, mulberry32(4));
     expect(crates.length).toBeGreaterThan(0);
     expect(crates.length).toBeLessThanOrEqual(3);

@@ -137,7 +137,7 @@ interface Open {
 }
 
 export interface ModeLike {
-  mode: 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead';
+  mode: 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead' | 'voyage';
 }
 
 export class TelemetryRecorder {

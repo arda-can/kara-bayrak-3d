@@ -34,8 +34,10 @@ export function dailyFactor(island: IslandDef, good: GoodId, day: number): numbe
 
 function midPrice(island: IslandDef, good: GoodId, day: number, market: MarketState): number | null {
   if (!island.services.market || !island.prices) return null;
+  const base = island.prices[good];
+  if (base === undefined) return null;
   const pressure = market.pressure[key(island, good)] ?? 0;
-  return island.prices[good] * dailyFactor(island, good, day) * (1 - pressure);
+  return base * dailyFactor(island, good, day) * (1 - pressure);
 }
 
 /** Oyuncunun 1 birim için ödeyeceği fiyat. Pazar yoksa null. */
