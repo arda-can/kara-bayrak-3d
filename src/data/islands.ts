@@ -1,36 +1,36 @@
-import { CONFIG } from './config';
-import type { GoodId, IslandId, Phase, ShipId } from './types';
+/**
+ * Akdeniz 1538: limanlar ve yerler. Koordinatlar gerçek boylam/enlem; oyun konumu
+ * izdüşümle hesaplanır ve demirleme noktası en yakın açık denize oturtulur.
+ * (Dosya adı geçmişten kalma: eskiden yalnızca adalar vardı.)
+ */
+import { latToZ, lonToX } from '../world/geo';
+import { coastDist, nearestSea, seaward } from '../world/land';
+import type { GoodId, IslandId, Phase, PowerId, ShipId } from './types';
 
-export type IslandStyle =
-  | 'port'
-  | 'cliffs'
-  | 'atoll'
-  | 'cape'
-  | 'beach'
-  | 'fortress'
-  | 'cove'
-  | 'reef'
-  | 'rocky'
-  | 'coral'
-  | 'spires'
-  | 'mesa'
-  | 'village'
-  | 'lagoon'
-  | 'jungle'
-  | 'lighthouse';
+/** Şehir görünümü (bina tarzı). */
+export type IslandStyle = 'ottoman' | 'italian' | 'iberian' | 'maghreb' | 'greek' | 'fortress' | 'cove';
 
 export interface IslandDef {
   id: IslandId;
   name: string;
+  /** Demirleme noktası (denizde). Liman bölgesi bunun çevresidir. */
   x: number;
   z: number;
+  /** Demirleme yarıçapı (liman bölgesi = radius + dockRange). */
   radius: number;
+  /** Şehrin karadaki merkezi (binalar burada). */
+  townX: number;
+  townZ: number;
+  lon: number;
+  lat: number;
   /** Sahneye eklendiği faz. */
   phase: Phase;
   /** Haritada gizli (Kemik Resifi: hazine haritasıyla açılır). */
   hidden: boolean;
   safeHarbor: boolean;
   style: IslandStyle;
+  /** 1538'deki sahibi. */
+  owner: PowerId;
   description: string;
   services: {
     shipyard: boolean;
@@ -47,350 +47,169 @@ export interface IslandDef {
   repairCostPerHp: number;
   /** Mal taban fiyatları. Pazar yoksa null. */
   prices: Record<GoodId, number> | null;
-  /** Ün bu değer ve üstündeyken limana girilemez (Faz 2). */
+  /** Ün bu değer ve üstündeyken limana girilemez. */
   closedAtReputation?: number;
 }
 
-const BASIC = { shipyard: false, market: true, tavern: false, repair: true } as const;
+type Services = IslandDef['services'];
+const MARKET: Services = { shipyard: false, market: true, tavern: true, repair: true };
+const SMALL: Services = { shipyard: false, market: true, tavern: false, repair: true };
+const YARD = (ships?: ShipId[], level = 3): Pick<IslandDef, 'services' | 'maxUpgradeLevel'> => ({
+  services: { shipyard: true, market: true, tavern: true, repair: true, ...(ships ? { shipSales: ships } : {}) },
+  maxUpgradeLevel: level,
+});
 
-// Harita 8000x8000, merkez (0,0). Kuzey = -Z. Eski rotalar merkezde, yeni adalar dış sularda.
-export const ISLANDS: IslandDef[] = [
-  {
-    id: 'kizilLiman',
-    name: 'Kızıl Liman',
-    x: 0,
-    z: 0,
-    radius: 130,
-    phase: 1,
-    hidden: false,
-    safeHarbor: true,
-    style: 'port',
-    description: 'Korsanların güvenli limanı.',
-    services: { shipyard: true, market: true, tavern: true, repair: true, shipSales: ['brigantine'] },
-    maxUpgradeLevel: 3,
-    repairCostPerHp: 2,
-    prices: { rum: 28, sugar: 22, spice: 60, silk: 90, powder: 42 },
-  },
-  {
-    id: 'martiAdasi',
-    name: 'Martı Adası',
-    x: -1050,
-    z: -830,
-    radius: 105,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'cliffs',
-    description: 'Şeker ucuz, baharat pahalı.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 33, sugar: 12, spice: 84, silk: 96, powder: 50 },
-  },
-  {
-    id: 'yesilAtol',
-    name: 'Yeşil Atol',
-    x: 1120,
-    z: -720,
-    radius: 95,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'atoll',
-    description: 'Ucuz onarım ve tatlı su. Pazar yok.',
-    services: { shipyard: false, market: false, tavern: false, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 1,
-    prices: null,
-  },
-  {
-    id: 'firtinaBurnu',
-    name: 'Fırtına Burnu',
-    x: 420,
-    z: 1480,
-    radius: 120,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'cape',
-    description: 'Usta tersane: 4. ve 5. seviye geliştirmeler burada.',
-    services: { shipyard: true, market: true, tavern: false, repair: true, shipSales: ['frigate', 'galleon', 'manowar', 'flagship'] },
-    maxUpgradeLevel: 5,
-    repairCostPerHp: 2,
-    prices: { rum: 36, sugar: 27, spice: 54, silk: 80, powder: 35 },
-  },
-  {
-    id: 'altinKumsal',
-    name: 'Altın Kumsal',
-    x: -2280,
-    z: 1700,
-    radius: 125,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'beach',
-    description: 'Uzak ve zengin pazar: ipek ve baharat çok pahalı satılır.',
-    services: { shipyard: false, market: true, tavern: true, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 34, sugar: 24, spice: 102, silk: 155, powder: 55 },
-  },
-  {
-    id: 'kraliyetKalesi',
-    name: 'Kraliyet Kalesi',
-    x: 2050,
-    z: 980,
-    radius: 135,
-    phase: 2,
-    hidden: false,
-    safeHarbor: false,
-    style: 'fortress',
-    description: 'Donanma üssü. Ünün yüksekse toplar seni karşılar.',
-    services: { shipyard: false, market: false, tavern: false, repair: true, shipSales: ['galleon'] },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: null,
-    closedAtReputation: 3,
-  },
-  {
-    id: 'kacakciKoyu',
-    name: 'Kaçakçı Koyu',
-    x: -2150,
-    z: -1950,
-    radius: 100,
-    phase: 2,
-    hidden: false,
-    safeHarbor: true,
-    style: 'cove',
-    description: 'Kara pazar ve rüşvet.',
-    services: { shipyard: false, market: true, tavern: true, repair: true, blackMarket: true, bribe: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 22, sugar: 20, spice: 66, silk: 100, powder: 60 },
-  },
-  {
-    id: 'kemikResifi',
-    name: 'Kemik Resifi',
-    x: 2200,
-    z: -2250,
-    radius: 90,
-    phase: 3,
-    hidden: true,
-    safeHarbor: false,
-    style: 'reef',
-    description: 'Üç harita parçasıyla açılan gizli hazine.',
-    services: { shipyard: false, market: false, tavern: false, repair: false },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: null,
-  },
+type P = Record<GoodId, number>;
+/** Bölgesel fiyat profilleri (geçici 5 mal; mal genişlemesi ayrı adımda). */
+const PR = {
+  maghreb: { rum: 28, sugar: 22, spice: 60, silk: 90, powder: 42 },
+  levant: { rum: 36, sugar: 27, spice: 54, silk: 80, powder: 35 },
+  italy: { rum: 34, sugar: 24, spice: 102, silk: 155, powder: 55 },
+  iberia: { rum: 33, sugar: 12, spice: 84, silk: 96, powder: 50 },
+  greek: { rum: 30, sugar: 26, spice: 72, silk: 110, powder: 48 },
+  black: { rum: 22, sugar: 20, spice: 66, silk: 100, powder: 60 },
+  egypt: { rum: 38, sugar: 14, spice: 40, silk: 88, powder: 58 },
+} satisfies Record<string, P>;
 
-  // --- Yeni adalar (Faz 1'de sahnede) ---
-  {
-    id: 'karabatakAdasi',
-    name: 'Karabatak Adası',
-    x: -1950,
-    z: 120,
-    radius: 100,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'rocky',
-    description: 'Kuşların yuva yaptığı kayalık ada. Barut ucuz.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 30, sugar: 24, spice: 66, silk: 94, powder: 30 },
-  },
-  {
-    id: 'mercanBurnu',
-    name: 'Mercan Burnu',
-    x: 1050,
-    z: 2350,
-    radius: 110,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'coral',
-    description: 'Mercan kayalıklarıyla çevrili alçak ada. Şeker ucuz.',
-    services: { shipyard: false, market: true, tavern: true, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 34, sugar: 15, spice: 70, silk: 88, powder: 48 },
-  },
-  {
-    id: 'ejderDisi',
-    name: 'Ejder Dişi',
-    x: -650,
-    z: 2330,
-    radius: 100,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'spires',
-    description: 'Gökyüzüne uzanan sivri kayalar. Rom ucuz.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 22, sugar: 26, spice: 58, silk: 100, powder: 46 },
-  },
-  {
-    id: 'sakinKoyu',
-    name: 'Sakin Koyu',
-    x: 2300,
-    z: -250,
-    radius: 105,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'village',
-    description: 'İskeleleri ve tekneleriyle balıkçı köyü.',
-    services: { shipyard: false, market: true, tavern: true, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 27, sugar: 21, spice: 57, silk: 86, powder: 44 },
-  },
-  {
-    id: 'bakirTepe',
-    name: 'Bakır Tepe',
-    x: -250,
-    z: -1950,
-    radius: 115,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'mesa',
-    description: 'Düz tepeli, bakır renkli kayalık.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 38, sugar: 28, spice: 52, silk: 82, powder: 40 },
-  },
-  {
-    id: 'yildizAtolu',
-    name: 'Yıldız Atolu',
-    x: 1450,
-    z: -1700,
-    radius: 105,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'lagoon',
-    description: 'Halka şeklinde atol. İpek ve baharat pahalı satılır.',
-    services: { shipyard: false, market: true, tavern: true, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 32, sugar: 18, spice: 90, silk: 120, powder: 52 },
-  },
-  {
-    id: 'cingirakAdasi',
-    name: 'Çıngırak Adası',
-    x: -1250,
-    z: 1080,
-    radius: 105,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'jungle',
-    description: 'Yoğun ormanlı ada. Baharat ucuz.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 25, sugar: 14, spice: 48, silk: 92, powder: 50 },
-  },
-  {
-    id: 'fenerAdasi',
-    name: 'Fener Adası',
-    x: 2300,
-    z: 2300,
-    radius: 90,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'lighthouse',
-    description: 'Yüksek bir fenerin bekçisi küçük kayalık ada.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 35, sugar: 26, spice: 64, silk: 84, powder: 33 },
-  },
-  // Dış sular: eski limanların ve kayıtlı oyuncu konumlarının yerini değiştirmez.
-  {
-    id: 'kuzeyFeneri',
-    name: 'Kuzey Feneri',
-    x: -1400,
-    z: -3300,
-    radius: 105,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'lighthouse',
-    description: 'Kuzey ticaret yolunu aydınlatan uzak fener. Barut ucuz.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 35, sugar: 25, spice: 72, silk: 105, powder: 31 },
-  },
-  {
-    id: 'inciLagunu',
-    name: 'İnci Lagünü',
-    x: 3250,
-    z: -1850,
-    radius: 120,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'lagoon',
-    description: 'Doğu sularında sakin bir lagün. İpek ucuz, şeker değerli.',
-    services: { shipyard: false, market: true, tavern: false, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 1,
-    prices: { rum: 32, sugar: 30, spice: 65, silk: 72, powder: 49 },
-  },
-  {
-    id: 'romIskelesi',
-    name: 'Rom İskelesi',
-    x: -3350,
-    z: 650,
-    radius: 115,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'village',
-    description: 'Batıdaki rom tüccarlarının uğrak yeri.',
-    services: { shipyard: false, market: true, tavern: true, repair: true },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 20, sugar: 18, spice: 76, silk: 110, powder: 47 },
-  },
-  {
-    id: 'kizilKayaliklar',
-    name: 'Kızıl Kayalıklar',
-    x: 550,
-    z: 3350,
-    radius: 125,
-    phase: 1,
-    hidden: false,
-    safeHarbor: false,
-    style: 'mesa',
-    description: 'Güney rotasının kızıl tepeleri. Baharat ucuz.',
-    services: { ...BASIC },
-    maxUpgradeLevel: 0,
-    repairCostPerHp: 2,
-    prices: { rum: 37, sugar: 26, spice: 46, silk: 98, powder: 38 },
-  },
+interface Raw {
+  id: IslandId;
+  name: string;
+  lon: number;
+  lat: number;
+  style: IslandStyle;
+  owner: PowerId;
+  description: string;
+  services?: Services;
+  maxUpgradeLevel?: number;
+  repairCostPerHp?: number;
+  prices?: P | null;
+  safeHarbor?: boolean;
+  hidden?: boolean;
+  phase?: Phase;
+  closedAtReputation?: number;
+}
+
+const RAW: Raw[] = [
+  // --- Berberi Kıyısı ve korsan yuvaları
+  { id: 'cezayir', name: 'Cezayir', lon: 3.06, lat: 36.78, style: 'maghreb', owner: 'ottoman', safeHarbor: true, ...YARD(['brigantine']), repairCostPerHp: 2, prices: PR.maghreb, description: 'Reislerin limanı. Barbaros\'un eski üssü; korsana kapısı hep açık.' },
+  { id: 'cerbe', name: 'Cerbe', lon: 10.86, lat: 33.87, style: 'maghreb', owner: 'corsair', safeHarbor: true, services: MARKET, prices: { rum: 33, sugar: 12, spice: 84, silk: 96, powder: 50 }, description: 'Turgut Reis\'in yuvası; sığ lagün ve hurmalıklar.' },
+  { id: 'tetuan', name: 'Tetuan', lon: -5.37, lat: 35.57, style: 'maghreb', owner: 'morocco', safeHarbor: true, services: { shipyard: false, market: true, tavern: true, repair: true, blackMarket: true, bribe: true }, prices: PR.black, description: 'Kara pazar ve rüşvet. Cebelitarık\'ın karşısında korsan yatağı.' },
+  { id: 'tunus', name: 'Tunus', lon: 10.3, lat: 36.82, style: 'maghreb', owner: 'tunis', services: MARKET, prices: PR.maghreb, description: 'Halkulvad kalesi 1535\'ten beri İspanyol elinde; şehir Hafsi beyinin.' },
+  { id: 'bicaye', name: 'Bicaye', lon: 5.08, lat: 36.76, style: 'maghreb', owner: 'ottoman', services: SMALL, prices: PR.maghreb, description: 'Küçük korsan limanı, ucuz tayfa.' },
+  { id: 'bona', name: 'Bona', lon: 7.76, lat: 36.9, style: 'maghreb', owner: 'ottoman', services: SMALL, prices: PR.maghreb, description: 'Mercan avcılarının uğrak yeri.' },
+  { id: 'oran', name: 'Oran', lon: -0.64, lat: 35.71, style: 'fortress', owner: 'spain', services: SMALL, prices: PR.iberia, description: 'İspanyol kalesi; toplarının menzili uzun.' },
+  { id: 'trablus', name: 'Trablusgarp', lon: 13.18, lat: 32.9, style: 'fortress', owner: 'malta', services: SMALL, prices: PR.maghreb, description: 'Malta Şövalyeleri\'nin elinde bir sahil kalesi.' },
+  { id: 'kemikResifi', name: 'Kerkenez Sığlıkları', lon: 11.25, lat: 34.75, style: 'cove', owner: 'none', hidden: true, phase: 3, services: { shipyard: false, market: false, tavern: false, repair: false }, prices: null, description: 'Batık gemilerle dolu sığlıklar. Hazine haritasıyla bulunur.' },
+
+  // --- Batı: Portekiz ve İspanya
+  { id: 'lizbon', name: 'Lizbon', lon: -9.14, lat: 38.7, style: 'iberian', owner: 'portugal', ...YARD(['galleon'], 4), repairCostPerHp: 3, prices: { rum: 30, sugar: 10, spice: 46, silk: 120, powder: 52 }, description: 'Hint baharatının Avrupa kapısı. Zengin, iyi korunan liman.' },
+  { id: 'lagos', name: 'Lagos', lon: -8.67, lat: 37.1, style: 'iberian', owner: 'portugal', services: SMALL, prices: PR.iberia, description: 'Algarve kıyısında balıkçı ve kâşif limanı.' },
+  { id: 'kadis', name: 'Kadis', lon: -6.29, lat: 36.53, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'Yeni Dünya filolarının çıkış limanı.' },
+  { id: 'cebelitarik', name: 'Cebelitarık', lon: -5.35, lat: 36.14, style: 'fortress', owner: 'spain', services: SMALL, prices: PR.iberia, description: 'Boğazın bekçisi kaya.' },
+  { id: 'tanca', name: 'Tanca', lon: -5.81, lat: 35.79, style: 'fortress', owner: 'portugal', services: SMALL, prices: PR.iberia, description: 'Portekiz\'in Afrika kıyısındaki kalesi.' },
+  { id: 'malaga', name: 'Malaga', lon: -4.42, lat: 36.71, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'Şarap ve kuru üzüm limanı.' },
+  { id: 'kartagena', name: 'Kartagena', lon: -0.98, lat: 37.59, style: 'iberian', owner: 'spain', ...YARD(), repairCostPerHp: 2, prices: PR.iberia, description: 'İspanya kadırgalarının üssü.' },
+  { id: 'valensiya', name: 'Valensiya', lon: -0.31, lat: 39.46, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'İpek ve şeker işliklerinin şehri.' },
+  { id: 'barselona', name: 'Barselona', lon: 2.18, lat: 41.38, style: 'iberian', owner: 'spain', ...YARD(), repairCostPerHp: 2, prices: PR.iberia, description: 'Katalan tersanesi ve tüccarları.' },
+  { id: 'mayorka', name: 'Mayorka', lon: 2.64, lat: 39.56, style: 'iberian', owner: 'spain', services: SMALL, prices: PR.iberia, description: 'Balear adalarının başkenti; korsan baskınlarına alışık.' },
+
+  // --- Fransa, Ceneviz, Tiren
+  { id: 'marsilya', name: 'Marsilya', lon: 5.36, lat: 43.29, style: 'italian', owner: 'france', services: MARKET, prices: PR.italy, description: 'Fransa\'nın Akdeniz kapısı; Osmanlı dostu.' },
+  { id: 'tulon', name: 'Tulon', lon: 5.93, lat: 43.11, style: 'italian', owner: 'france', ...YARD(), repairCostPerHp: 2, prices: PR.italy, description: 'Fransız donanma limanı.' },
+  { id: 'cenova', name: 'Cenova', lon: 8.93, lat: 44.4, style: 'italian', owner: 'genoa', ...YARD(['galleon'], 4), repairCostPerHp: 3, prices: PR.italy, description: 'Andrea Doria\'nın şehri; bankacılar ve kadırgalar.' },
+  { id: 'livorno', name: 'Livorno', lon: 10.31, lat: 43.55, style: 'italian', owner: 'papal', services: SMALL, prices: PR.italy, description: 'Toskana\'nın küçük ama hareketli limanı.' },
+  { id: 'aceccio', name: 'Aceccio', lon: 8.74, lat: 41.92, style: 'italian', owner: 'genoa', services: SMALL, prices: PR.italy, description: 'Korsika\'nın Ceneviz kasabası.' },
+  { id: 'kalyari', name: 'Kalyari', lon: 9.11, lat: 39.21, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.italy, description: 'Sardinya\'nın kale şehri.' },
+  { id: 'ostia', name: 'Ostia (Roma)', lon: 12.25, lat: 41.73, style: 'fortress', owner: 'papal', services: SMALL, prices: PR.italy, closedAtReputation: 3, description: 'Roma\'nın deniz kapısı. Papalık kalesi kıyıyı korur.' },
+  { id: 'napoli', name: 'Napoli', lon: 14.26, lat: 40.84, style: 'italian', owner: 'spain', ...YARD(['frigate']), repairCostPerHp: 2, prices: PR.italy, description: 'İspanya krallığının en büyük şehri.' },
+  { id: 'palermo', name: 'Palermo', lon: 13.37, lat: 38.13, style: 'italian', owner: 'spain', services: MARKET, prices: PR.italy, description: 'Sicilya\'nın buğday ambarı.' },
+  { id: 'mesina', name: 'Mesina', lon: 15.56, lat: 38.19, style: 'italian', owner: 'spain', ...YARD(), repairCostPerHp: 2, prices: PR.italy, description: 'Boğazdaki ipek ve kadırga limanı.' },
+  { id: 'malta', name: 'Malta', lon: 14.52, lat: 35.9, style: 'fortress', owner: 'malta', services: { shipyard: false, market: false, tavern: false, repair: true, shipSales: ['galleon'] }, prices: null, closedAtReputation: 3, description: 'Şövalyelerin adası. Ünün yüksekse toplar seni karşılar.' },
+
+  // --- Adriyatik
+  { id: 'venedik', name: 'Venedik', lon: 12.36, lat: 45.42, style: 'italian', owner: 'venice', ...YARD(['frigate', 'galleon'], 4), repairCostPerHp: 3, prices: { rum: 32, sugar: 20, spice: 70, silk: 140, powder: 50 }, description: 'Arsenale\'nin şehri; Doğu ticaretinin efendisi.' },
+  { id: 'ankona', name: 'Ankona', lon: 13.52, lat: 43.63, style: 'italian', owner: 'papal', services: MARKET, prices: PR.italy, description: 'Papalığın Adriyatik limanı.' },
+  { id: 'senj', name: 'Senj', lon: 14.9, lat: 44.99, style: 'fortress', owner: 'corsair', safeHarbor: true, services: MARKET, prices: PR.black, description: 'Uskokların kale-yuvası; bora rüzgârı sert eser.' },
+  { id: 'ragusa', name: 'Ragusa', lon: 18.09, lat: 42.64, style: 'italian', owner: 'ragusa', services: MARKET, prices: PR.greek, description: 'Tarafsız tüccar cumhuriyeti; herkesle ticaret yapar.' },
+  { id: 'bari', name: 'Bari', lon: 16.87, lat: 41.13, style: 'italian', owner: 'spain', services: SMALL, prices: PR.italy, description: 'Puglia\'nın zeytinyağı limanı.' },
+  { id: 'korfu', name: 'Korfu', lon: 19.92, lat: 39.62, style: 'fortress', owner: 'venice', services: MARKET, prices: PR.greek, description: 'Venedik\'in Adriyatik kapısındaki kalesi; 1537\'de kuşatıldı.' },
+
+  // --- Yunan kıyıları ve Ege
+  { id: 'preveze', name: 'Preveze', lon: 20.75, lat: 38.96, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.greek, description: 'Barbaros\'un donanmasının demirlediği körfez.' },
+  { id: 'modon', name: 'Modon', lon: 21.7, lat: 36.82, style: 'fortress', owner: 'ottoman', services: { shipyard: false, market: false, tavern: false, repair: true }, prices: null, repairCostPerHp: 1, description: 'Ucuz onarım ve tatlı su. Pazar yok.' },
+  { id: 'mani', name: 'Mani', lon: 22.45, lat: 36.45, style: 'cove', owner: 'corsair', safeHarbor: true, services: MARKET, prices: PR.black, description: 'Mani korsanlarının taş kuleli koyu.' },
+  { id: 'kandiye', name: 'Kandiye', lon: 25.14, lat: 35.34, style: 'italian', owner: 'venice', services: MARKET, prices: PR.greek, description: 'Girit\'in Venedik başkenti; şarap ve şeker.' },
+  { id: 'naksos', name: 'Nakşa', lon: 25.38, lat: 37.1, style: 'greek', owner: 'venice', services: SMALL, prices: PR.greek, description: 'Ege Dükalığı\'nın adası.' },
+  { id: 'sakiz', name: 'Sakız', lon: 26.14, lat: 38.37, style: 'greek', owner: 'genoa', services: MARKET, prices: PR.greek, description: 'Ceneviz elinde; damla sakızı burada yetişir.' },
+  { id: 'midilli', name: 'Midilli', lon: 26.56, lat: 39.1, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.greek, description: 'Barbaros kardeşlerin doğduğu ada.' },
+  { id: 'rodos', name: 'Rodos', lon: 28.23, lat: 36.45, style: 'fortress', owner: 'ottoman', services: MARKET, prices: PR.levant, description: '1522\'de Osmanlı\'ya geçen şövalye kalesi.' },
+  { id: 'selanik', name: 'Selanik', lon: 22.94, lat: 40.63, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Yün ve kumaş pazarı.' },
+  { id: 'gelibolu', name: 'Gelibolu', lon: 26.67, lat: 40.41, style: 'ottoman', owner: 'ottoman', ...YARD(), repairCostPerHp: 2, prices: PR.levant, description: 'Boğazın Osmanlı tersanesi.' },
+  { id: 'istanbul', name: 'İstanbul', lon: 28.97, lat: 41.01, style: 'ottoman', owner: 'ottoman', ...YARD(['frigate', 'galleon', 'manowar', 'flagship'], 5), repairCostPerHp: 2, prices: PR.levant, description: 'Tersane-i Amire: 4. ve 5. seviye geliştirmeler burada.' },
+  { id: 'izmir', name: 'İzmir', lon: 27.14, lat: 38.42, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Anadolu\'nun pamuk ve incir limanı.' },
+
+  // --- Doğu Akdeniz
+  { id: 'antalya', name: 'Antalya', lon: 30.7, lat: 36.88, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.levant, description: 'Kayalıklar üstünde eski liman.' },
+  { id: 'alaiye', name: 'Alaiye', lon: 32.0, lat: 36.54, style: 'fortress', owner: 'ottoman', ...YARD(), repairCostPerHp: 2, prices: PR.levant, description: 'Selçuklu tersanesi ve kızıl kule.' },
+  { id: 'magosa', name: 'Magosa', lon: 33.94, lat: 35.12, style: 'italian', owner: 'venice', services: MARKET, prices: PR.levant, description: 'Kıbrıs\'ın Venedik kalesi; şeker ve pamuk.' },
+  { id: 'beyrut', name: 'Beyrut', lon: 35.5, lat: 33.9, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.egypt, description: 'Şam ipeğinin limanı.' },
+  { id: 'iskenderiye', name: 'İskenderiye', lon: 29.9, lat: 31.2, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: { rum: 34, sugar: 24, spice: 38, silk: 155, powder: 55 }, description: 'Kızıldeniz baharatı burada ucuz; ipek pahalı satılır.' },
+  { id: 'dimyat', name: 'Dimyat', lon: 31.81, lat: 31.42, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.egypt, description: 'Nil ağzında pirinç ve şeker limanı.' },
 ];
+
+/** Demirleme noktası: şehre en yakın açık deniz, kıyıdan biraz uzakta. */
+function anchorFor(x: number, z: number): { x: number; z: number } {
+  const sea = nearestSea(x, z, 45);
+  const n = seaward(sea.x, sea.z);
+  let ax = sea.x + n.x * 20;
+  let az = sea.z + n.z * 20;
+  if (coastDist(ax, az) > -45) {
+    ax = sea.x;
+    az = sea.z;
+  }
+  return { x: ax, z: az };
+}
+
+function build(r: Raw): IslandDef {
+  const tx = lonToX(r.lon);
+  const tz = latToZ(r.lat);
+  const a = anchorFor(tx, tz);
+  return {
+    id: r.id,
+    name: r.name,
+    x: a.x,
+    z: a.z,
+    radius: 40,
+    townX: tx,
+    townZ: tz,
+    lon: r.lon,
+    lat: r.lat,
+    phase: r.phase ?? 1,
+    hidden: r.hidden ?? false,
+    safeHarbor: r.safeHarbor ?? false,
+    style: r.style,
+    owner: r.owner,
+    description: r.description,
+    services: r.services ?? MARKET,
+    maxUpgradeLevel: r.maxUpgradeLevel ?? 0,
+    repairCostPerHp: r.repairCostPerHp ?? 2,
+    prices: r.prices === undefined ? PR.greek : r.prices,
+    closedAtReputation: r.closedAtReputation,
+  };
+}
+
+export const ISLANDS: IslandDef[] = RAW.map(build);
 
 export const ISLAND_BY_ID = Object.fromEntries(ISLANDS.map((i) => [i.id, i])) as Record<IslandId, IslandDef>;
 
-export const STARTING_ISLAND: IslandId = 'kizilLiman';
+export const STARTING_ISLAND: IslandId = 'cezayir';
 
-/** Etkin fazda sahnede bulunan adalar. */
-export function activeIslands(phase: Phase = CONFIG.phase): IslandDef[] {
+/** Belirli bir faza kadar sahnede olan yerler. */
+export function activeIslands(phase: Phase = 1): IslandDef[] {
   return ISLANDS.filter((i) => i.phase <= phase);
 }
 
-/** Gemilerin çarptığı çevrenin yarıçapı. */
+/** Geriye uyumluluk: eski daire çarpışması yok; kara alanı kullanılır. */
 export function solidRadius(isl: IslandDef): number {
-  return isl.radius * CONFIG.world.islandSolid;
+  return isl.radius;
 }

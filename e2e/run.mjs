@@ -37,6 +37,12 @@ scenario('yeni oyun ve temel kontroller', async ({ browser }) => {
   await startNewGame(page, { skipTutorial: false });
   check('oyun başladı, başlangıç altını 100', await ev(page, () => window.game.mode === 'playing' && window.game.ps.gold === 100));
   check('öğretici 1. adımda ("Yelkeni aç")', await ev(page, () => document.querySelector('.tutorial-title')?.textContent === 'Yelkeni aç'));
+  // Rüzgâr arkadan essin (doğma yönü artık kıyıya göre değişiyor)
+  await ev(page, () => {
+    const w = window.game.wind;
+    w.dir = w.target = window.game.player.kin.heading;
+    w.timer = 999;
+  });
   // Basışlar kare başına bir kez okunur: ilk basışın işlendiğini bekleyip ikincisini gönder
   await page.keyboard.press('KeyW');
   await page.waitForFunction(() => window.game.player.kin.sail >= 1, { timeout: 5000 });
@@ -86,7 +92,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await startNewGame(page);
   await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.ps.gold = 5000;
     g.ps.hp = 40;
     g.player.hp = 40;
@@ -143,7 +149,7 @@ scenario('gemi satın alma: şalupadan Amiral Gemisi\'ne', async ({ browser }) =
     await page.waitForFunction(() => window.game.mode === 'port', { timeout: 10000 });
   };
   // 1) Kızıl Liman: gerçek geliştirmelerle Brigantin al, geliştirmeler sıfırlanmalı
-  await goPort('kizilLiman');
+  await goPort('cezayir');
   await ev(page, () => { const g = window.game; g.ps.upgrades.hull = 3; g.ps.upgrades.sails = 2; });
   await clickText(page, '.tab', 'Gemiler');
   await ev(page, () => [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent === 'Brigantin').querySelector('button').click());
@@ -152,7 +158,7 @@ scenario('gemi satın alma: şalupadan Amiral Gemisi\'ne', async ({ browser }) =
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.game.mode === 'playing');
   // 2) Fırtına Burnu: kalan gemiler
-  await goPort('firtinaBurnu');
+  await goPort('istanbul');
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
   check('Fırtına Burnu: Gemiler sekmesi var', tabs.includes('Gemiler'), tabs);
   await clickText(page, '.tab', 'Gemiler');
@@ -213,7 +219,7 @@ scenario('ölüm: ceza ve yeniden doğma', async ({ browser }) => {
     const g = window.game;
     g.ps.gold = 1000;
     g.ps.cargo.rum = 5;
-    g.ps.lastPort = 'kizilLiman';
+    g.ps.lastPort = 'cezayir';
     g.player.teleport(900, 900, 1);
     g.player.hp = 0;
     g.die();
@@ -224,7 +230,7 @@ scenario('ölüm: ceza ve yeniden doğma', async ({ browser }) => {
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   const re = await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     return { gold: g.ps.gold, rum: g.ps.cargo.rum, hp: g.player.hp, max: g.player.maxHp, d: Math.hypot(g.player.kin.x - isl.x, g.player.kin.z - isl.z), r: isl.radius, deaths: g.ps.stats.deaths };
   });
   check('altının %30u gitti, yük sıfır', re.gold === 700 && re.rum === 0, `altın ${re.gold}`);
@@ -244,7 +250,7 @@ scenario('kayıt ve yükleme', async ({ browser }) => {
     g.ps.gold = 4321;
     g.ps.upgrades.sails = 2;
     g.ps.cargo.silk = 3;
-    g.player.teleport(700, 600, 1.2);
+    g.player.teleport(2000, 1800, 1.2); // Sicilya'nın güneyi, açık deniz
     g.save();
   });
   await page.reload({ waitUntil: 'load' });
@@ -256,7 +262,7 @@ scenario('kayıt ve yükleme', async ({ browser }) => {
     const g = window.game;
     return { gold: g.ps.gold, sails: g.ps.upgrades.sails, silk: g.ps.cargo.silk, x: Math.round(g.player.kin.x), z: Math.round(g.player.kin.z), speed: g.player.maxSpeed ?? g.player.handling.maxSpeed };
   });
-  check('altın, geliştirme, yük ve konum geri yüklendi', ld.gold === 4321 && ld.sails === 2 && ld.silk === 3 && ld.x === 700 && ld.z === 600, JSON.stringify(ld));
+  check('altın, geliştirme, yük ve konum geri yüklendi', ld.gold === 4321 && ld.sails === 2 && ld.silk === 3 && ld.x === 2000 && ld.z === 1800, JSON.stringify(ld));
   check('geliştirme gemiye yansıdı (hız > taban)', ld.speed > 42, `hız ${ld.speed.toFixed(1)}`);
   // Bozuk kayıt oyunu çökertmez. Önce menüye dön (yenilerken oyun kendini kaydeder), sonra kaydı boz.
   await page.reload({ waitUntil: 'load' });
@@ -311,7 +317,7 @@ scenario('sekme değişince duraklama (devamı oyuncu başlatır)', async ({ bro
   // Liman menüsündeyken (zaten durmuş) duraklama modunu bozmaz
   await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.portLock = null;
     g.player.teleport(isl.x + 18, isl.z + isl.radius + 40, 0);
   });
@@ -434,7 +440,7 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
   const b1 = await ev(page, () => {
     const g = window.game;
     g.ps.gold = 1000;
-    g.ps.lastPort = 'kizilLiman';
+    g.ps.lastPort = 'cezayir';
     g.player.teleport(2000, 2000, 0);
     g.player.hp = 1;
     g.ps.hp = 1;
@@ -448,13 +454,13 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
   check('iki eşzamanlı ölümcül isabet: tek ceza (700 altın, 1 ölüm)', b1.gold === 700 && b1.deaths === 1 && b1.mode === 'dead', JSON.stringify(b1));
   // B3: batarken sayfa kapanışı doğma konumunu ezmez
   await ev(page, () => window.dispatchEvent(new Event('beforeunload')));
-  const sv = await ev(page, () => JSON.parse(localStorage.getItem('karaBayrak.save')).pos);
-  check('batışta kapanış kaydı son liman konumunu yazar', Math.abs(sv.x - 18) < 1 && Math.abs(sv.z - 182) < 40, JSON.stringify(sv));
+  const sv = await ev(page, () => ({ ...JSON.parse(localStorage.getItem('karaBayrak.save')).pos, want: window.game.portSpawn('cezayir') }));
+  check('batışta kapanış kaydı son liman konumunu yazar', Math.hypot(sv.x - sv.want.x, sv.z - sv.want.z) < 40, JSON.stringify(sv));
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   // B2: ölümle aynı adımda liman bölgesindeyse liman açılmaz
   const b2 = await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.portLock = null;
     g.player.teleport(isl.x + 18, isl.z + isl.radius + 40, 0);
     g.player.kin.speed = 0;

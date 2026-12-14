@@ -1,3 +1,4 @@
+import { HALF_H, HALF_W } from '../world/geo';
 import type { Phase } from './types';
 
 /**
@@ -143,4 +144,6 @@ export const CONFIG = {
   },
 } as const;
 
-export const HALF_WORLD = CONFIG.world.size / 2;
+/** Eski kare dünya ölçüsü yerine Akdeniz dikdörtgeni (geo.ts). Geriye uyum için en küçük yarı ölçü. */
+export const HALF_WORLD = Math.min(HALF_W, HALF_H);
+export { HALF_W, HALF_H };

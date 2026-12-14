@@ -23,7 +23,7 @@ async function runSeed(browser, seed) {
     async (minutes) => {
       const g = window.game;
       const dt = 1 / 60;
-      const kizil = g.islands.find((i) => i.id === 'kizilLiman');
+      const kizil = g.islands.find((i) => i.id === 'cezayir');
       const price = (good) => (kizil.prices[good] ?? 0) * 0.85;
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
       const goods = ['rum', 'sugar', 'spice', 'silk', 'powder'];

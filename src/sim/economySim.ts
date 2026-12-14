@@ -100,7 +100,7 @@ export interface SimResult {
   tierRates: Partial<Record<ShipId, { goldPerMin: number; minutes: number }>>;
 }
 
-const KIZIL = ISLAND_BY_ID.kizilLiman;
+const KIZIL = ISLAND_BY_ID.cezayir;
 const marketIslands = (): IslandDef[] => activeIslands().filter((i) => i.services.market && i.prices);
 
 export function simulate(opts: SimOptions): SimResult {
@@ -165,7 +165,7 @@ export function simulate(opts: SimOptions): SimResult {
     }
     while (queue.length > 0) {
       const id = queue[0];
-      const seller = (['kizilLiman', 'firtinaBurnu'] as const).map((k) => ISLAND_BY_ID[k]).find((i) => i.services.shipSales?.includes(id));
+      const seller = (['cezayir', 'istanbul'] as const).map((k) => ISLAND_BY_ID[k]).find((i) => i.services.shipSales?.includes(id));
       if (!seller) { queue.shift(); continue; }
       const offer = shipOffers(player, seller).find((o) => o.id === id);
       if (!offer || !offer.ok) break;
@@ -328,7 +328,7 @@ export function expectedRaid(shipId: ShipId, a: Assumptions): { cycleSec: number
     const w = d.spawnWeight / wsum;
     fight += w * fightOf(d);
     inc += w * incomingOf(d);
-    const prices = ISLAND_BY_ID.kizilLiman.prices!;
+    const prices = ISLAND_BY_ID.cezayir.prices!;
     let v = (d.loot.gold[0] + d.loot.gold[1]) / 2;
     for (const e of d.loot.goods) v += e.chance * ((e.min + e.max) / 2) * prices[e.good] * CONFIG.economy.sellSpread;
     loot += w * v;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG, HALF_WORLD } from '../data/config';
+import { CONFIG, HALF_W, HALF_H, HALF_WORLD } from '../data/config';
 import { ISLAND_BY_ID } from '../data/islands';
 import { angleDiff, bearing, clamp, lerp, moveToward, wrapAngle } from './mathx';
 import { hash01, hashString, mulberry32, pick, pickWeighted, randInt, randRange } from './rng';
@@ -194,25 +194,25 @@ describe('gemi hareketi', () => {
     expect(applyWorldBounds(inside, 1)).toBe(0);
     expect(inside).toEqual({ x: 0, z: 0 });
 
-    const edge = { x: HALF_WORLD - 10, z: 0 };
+    const edge = { x: HALF_W - 10, z: 0 };
     const depth = applyWorldBounds(edge, 1);
     expect(depth).toBeGreaterThan(0.9);
-    expect(edge.x).toBeLessThan(HALF_WORLD - 10);
+    expect(edge.x).toBeLessThan(HALF_W - 10);
 
-    const out = { x: -HALF_WORLD - 500, z: HALF_WORLD + 500 };
+    const out = { x: -HALF_W - 500, z: HALF_H + 500 };
     applyWorldBounds(out, 0.016);
-    expect(out.x).toBeGreaterThanOrEqual(-HALF_WORLD);
-    expect(out.z).toBeLessThanOrEqual(HALF_WORLD);
+    expect(out.x).toBeGreaterThanOrEqual(-HALF_W);
+    expect(out.z).toBeLessThanOrEqual(HALF_H);
   });
 
   it('tam yelkenle sınıra giden gemi sınır bölgesinde durdurulur', () => {
-    const k = mk({ x: HALF_WORLD - 300, heading: Math.PI / 2 });
+    const k = mk({ x: HALF_W - 300, heading: Math.PI / 2 });
     for (let i = 0; i < 60 * 60; i++) {
       stepKinematics(k, 0, handling, Math.PI / 2, 1 / 60);
       applyWorldBounds(k, 1 / 60);
     }
-    expect(k.x).toBeLessThan(HALF_WORLD);
-    expect(k.x).toBeGreaterThan(HALF_WORLD - CONFIG.world.borderZone);
+    expect(k.x).toBeLessThan(HALF_W);
+    expect(k.x).toBeGreaterThan(HALF_W - CONFIG.world.borderZone);
   });
 
   it('ada çarpışması gemiyi daire dışına iter', () => {
@@ -267,17 +267,17 @@ describe('kurallar', () => {
   it('ölüm cezası geliştirmeleri ve son limanı korur; can geliştirilmiş azami cana göredir', () => {
     const p = createNewPlayer();
     p.upgrades.hull = 2; // 100 * 1.30 = 130
-    p.lastPort = 'firtinaBurnu';
+    p.lastPort = 'istanbul';
     p.gold = 33;
     applyDeathPenalty(p);
     expect(p.hp).toBe(65);
     expect(p.gold).toBe(24); // floor(9.9) = 9 kayıp
     expect(p.upgrades.hull).toBe(2);
-    expect(p.lastPort).toBe('firtinaBurnu');
+    expect(p.lastPort).toBe('istanbul');
   });
 
   it('liman bölgesi ve yanaşma hızı', () => {
-    const isl = ISLAND_BY_ID.kizilLiman;
+    const isl = ISLAND_BY_ID.cezayir;
     const edge = isl.radius + CONFIG.port.dockRange;
     expect(inPortZone(isl, isl.x + edge - 1, isl.z)).toBe(true);
     expect(inPortZone(isl, isl.x + edge + 1, isl.z)).toBe(false);

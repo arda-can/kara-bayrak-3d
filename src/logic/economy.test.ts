@@ -17,9 +17,9 @@ import { generateLoot, isLootEmpty, lootUnits, sinkLoot, splitIntoCrates, takeLo
 import { createNewPlayer } from './player';
 import { mulberry32 } from './rng';
 
-const kizil = ISLAND_BY_ID.kizilLiman;
-const marti = ISLAND_BY_ID.martiAdasi;
-const atol = ISLAND_BY_ID.yesilAtol;
+const kizil = ISLAND_BY_ID.cezayir;
+const marti = ISLAND_BY_ID.cerbe;
+const atol = ISLAND_BY_ID.modon;
 
 describe('fiyatlar', () => {
   it('günlük dalgalanma ±%20 içinde kalır ve deterministiktir', () => {
@@ -133,8 +133,8 @@ describe('alım satım', () => {
     expect(floor).toBeGreaterThanOrEqual(Math.floor(first * (1 - CONFIG.economy.pressureMax)) - 1);
     expect(floor).toBeGreaterThan(0);
     // Başka mal ve başka ada etkilenmez
-    expect(m.pressure['kizilLiman:rum']).toBeUndefined();
-    expect(m.pressure['martiAdasi:silk']).toBeUndefined();
+    expect(m.pressure['cezayir:rum']).toBeUndefined();
+    expect(m.pressure['cerbe:silk']).toBeUndefined();
   });
 
   it('aynı adada al-sat döngüsü para kazandırmaz', () => {
@@ -156,12 +156,12 @@ describe('alım satım', () => {
     const m = createMarket(1);
     const base = sellPrice(kizil, 'silk', 1, m)!;
     sellGoods(p, m, kizil, 'silk', 10, 1);
-    const pressured = m.pressure['kizilLiman:silk'];
+    const pressured = m.pressure['cezayir:silk'];
     expect(pressured).toBeCloseTo(10 * CONFIG.economy.pressurePerUnit);
     advanceMarket(m, 1);
-    expect(m.pressure['kizilLiman:silk']).toBeCloseTo(pressured);
+    expect(m.pressure['cezayir:silk']).toBeCloseTo(pressured);
     advanceMarket(m, 2);
-    expect(m.pressure['kizilLiman:silk']).toBeUndefined();
+    expect(m.pressure['cezayir:silk']).toBeUndefined();
     expect(m.lastDay).toBe(2);
     expect(base).toBeGreaterThan(0);
   });

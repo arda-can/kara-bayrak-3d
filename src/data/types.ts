@@ -2,26 +2,15 @@ export type GoodId = 'rum' | 'sugar' | 'spice' | 'silk' | 'powder';
 export type ShipId = 'sloop' | 'brigantine' | 'frigate' | 'galleon' | 'manowar' | 'flagship';
 export type UpgradeId = 'hull' | 'cannons' | 'sails' | 'rudder' | 'cargo' | 'gunCrew';
 export type IslandId =
-  | 'kizilLiman'
-  | 'martiAdasi'
-  | 'yesilAtol'
-  | 'firtinaBurnu'
-  | 'altinKumsal'
-  | 'kraliyetKalesi'
-  | 'kacakciKoyu'
-  | 'kemikResifi'
-  | 'karabatakAdasi'
-  | 'mercanBurnu'
-  | 'ejderDisi'
-  | 'sakinKoyu'
-  | 'bakirTepe'
-  | 'yildizAtolu'
-  | 'cingirakAdasi'
-  | 'fenerAdasi'
-  | 'kuzeyFeneri'
-  | 'inciLagunu'
-  | 'romIskelesi'
-  | 'kizilKayaliklar';
+  | 'cezayir' | 'cerbe' | 'tetuan' | 'tunus' | 'bicaye' | 'bona' | 'oran' | 'trablus' | 'kemikResifi'
+  | 'lizbon' | 'lagos' | 'kadis' | 'cebelitarik' | 'tanca' | 'malaga' | 'kartagena' | 'valensiya' | 'barselona' | 'mayorka'
+  | 'marsilya' | 'tulon' | 'cenova' | 'livorno' | 'aceccio' | 'kalyari' | 'ostia' | 'napoli' | 'palermo' | 'mesina' | 'malta'
+  | 'venedik' | 'ankona' | 'senj' | 'ragusa' | 'bari' | 'korfu'
+  | 'preveze' | 'modon' | 'mani' | 'kandiye' | 'naksos' | 'sakiz' | 'midilli' | 'rodos' | 'selanik' | 'gelibolu' | 'istanbul' | 'izmir'
+  | 'antalya' | 'alaiye' | 'magosa' | 'beyrut' | 'iskenderiye' | 'dimyat';
+/** 1538'in devletleri (limanların sahipleri); 'corsair' = korsan yuvası. */
+export type PowerId =
+  | 'ottoman' | 'venice' | 'spain' | 'papal' | 'genoa' | 'france' | 'portugal' | 'malta' | 'tunis' | 'morocco' | 'ragusa' | 'corsair' | 'none';
 export type EnemyTypeId =
   | 'merchantSloop'
   | 'merchantGalleon'

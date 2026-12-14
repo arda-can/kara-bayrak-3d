@@ -5,8 +5,8 @@ import { createNewPlayer } from './player';
 import { buyShip, shipOffers, tradeInValue } from './shipyard';
 import { buyUpgrade, computeStats, upgradeCost } from './upgrades';
 
-const kizil = ISLAND_BY_ID.kizilLiman;
-const firtina = ISLAND_BY_ID.firtinaBurnu;
+const kizil = ISLAND_BY_ID.cezayir;
+const firtina = ISLAND_BY_ID.istanbul;
 
 describe('gemiler ve satın alma', () => {
   it('6 gemi var; büyüdükçe can, top, ambar, mürettebat artar, hız ve dönüş azalır', () => {

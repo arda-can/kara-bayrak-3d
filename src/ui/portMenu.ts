@@ -201,7 +201,7 @@ export class PortMenu {
       } else if (check.reason === 'max') {
         el('span', 'dim', 'En üst seviye', td);
       } else {
-        el('span', 'dim', "Seviye 4-5 yalnızca Fırtına Burnu'nda", td);
+        el('span', 'dim', "Seviye 4-5 yalnızca İstanbul'da (Tersane-i Amire)", td);
       }
     }
   }

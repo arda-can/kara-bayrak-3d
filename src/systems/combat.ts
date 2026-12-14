@@ -2,7 +2,7 @@ import { k } from '../ui/device';
 import { updateEnemy, type AiWorld } from '../ai/enemyController';
 import { pickWaypoint } from '../ai/spawnRules';
 import { CONFIG } from '../data/config';
-import { solidRadius } from '../data/islands';
+import { coastDist, resolveLandCollision, terrainHeight } from '../world/land';
 import { Cannonball, Crate } from '../entities/projectiles';
 import type { Enemy, Ship } from '../entities/ship';
 import { applyDamage, broadsideShots, pointHitsShip, stepBall, type Side } from '../logic/combat';
@@ -139,7 +139,7 @@ export class CombatSystem {
       updateEnemy(e, world);
       stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt);
       applyWorldBounds(e.kin, dt);
-      for (const isl of g.islands) resolveCircleCollision(e.kin, isl.x, isl.z, solidRadius(isl));
+      resolveLandCollision(e.kin, e.length * 0.32);
       e.tickReload(dt);
 
       // Oyuncuyla iç içe geçmeyi önle
@@ -225,12 +225,10 @@ export class CombatSystem {
       }
 
       if (!b.dead) {
-        for (const isl of g.islands) {
-          if (dist(b.x, b.z, isl.x, isl.z) < isl.radius * CONFIG.world.islandShot && b.y < 14) {
-            g.effects.smoke(b.x, Math.max(3, b.y), b.z, 0xcbb98a);
-            b.dead = true;
-            break;
-          }
+        // Karaya çarpan gülle toz kaldırır
+        if (b.y < 200 && coastDist(b.x, b.z) > -2 && b.y <= terrainHeight(b.x, b.z) + 0.5) {
+          g.effects.smoke(b.x, Math.max(3, b.y), b.z, 0xcbb98a);
+          b.dead = true;
         }
       }
       if (!b.dead && b.y <= waveHeight(b.x, b.z, g.waveTime) * 0.7) {

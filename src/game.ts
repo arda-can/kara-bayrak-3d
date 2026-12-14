@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './data/config';
 import { activeEnemies } from './data/enemies';
-import { ISLAND_BY_ID, STARTING_ISLAND, activeIslands, solidRadius, type IslandDef } from './data/islands';
+import { ISLAND_BY_ID, STARTING_ISLAND, activeIslands, type IslandDef } from './data/islands';
 import { SHIPS } from './data/ships';
 import type { EnemyTypeId, IslandId } from './data/types';
 import { Cannonball, Crate } from './entities/projectiles';
@@ -13,7 +13,7 @@ import { dist, lerp, moveToward } from './logic/mathx';
 import { createNewPlayer, type PlayerState } from './logic/player';
 import { mulberry32 } from './logic/rng';
 import { applyDeathPenalty, dayOf, inPortZone } from './logic/rules';
-import { applyWorldBounds, resolveCircleCollision, stepKinematics } from './logic/sailing';
+import { applyWorldBounds, stepKinematics } from './logic/sailing';
 import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
@@ -38,7 +38,9 @@ import { ShipBars, type BarEntry } from './ui/shipBars';
 import { BigMap, Minimap, type MapData } from './ui/maps';
 import { Menus, loadSettings, type Settings } from './ui/menus';
 import { PortMenu } from './ui/portMenu';
-import { buildIsland } from './world/islands';
+import { LandRenderer } from './world/landRenderer';
+import { TownRenderer } from './world/towns';
+import { resolveLandCollision, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
 import { Ocean } from './world/ocean';
 
@@ -73,6 +75,8 @@ export class Game {
   readonly scene = new THREE.Scene();
   readonly cam: FollowCamera;
   readonly ocean: Ocean;
+  readonly land: LandRenderer;
+  readonly towns: TownRenderer;
   readonly sun: SunRig;
   readonly effects: Effects;
   readonly fog: THREE.Fog;
@@ -145,9 +149,10 @@ export class Game {
     this.cam = new FollowCamera(window.innerWidth / window.innerHeight);
     this.sun = new SunRig(this.scene);
     this.sun.sun.castShadow = this.settings.quality.shadows;
-    this.ocean = new Ocean(this.islands);
+    this.ocean = new Ocean();
     this.scene.add(this.ocean.mesh);
-    for (const def of this.islands) this.scene.add(buildIsland(def));
+    this.land = new LandRenderer(this.scene);
+    this.towns = new TownRenderer(this.scene, this.islands);
     this.effects = new Effects(this.scene);
 
     this.bars = new ShipBars(ui);
@@ -291,7 +296,7 @@ export class Game {
     clearSave(this.storage);
     this.startSession(createNewPlayer(), null, 0, createWind(this.rng), createMarket());
     this.enterPlay();
-    this.notes.push('Kızıl Liman\'dan denize açıldın', 'info');
+    this.notes.push('Cezayir\'den denize açıldın', 'info');
     this.save();
     if (!isTutorialDone(this.storage) || this.pendingTutorial) this.startTutorial();
   }
@@ -365,7 +370,9 @@ export class Game {
 
   portSpawn(id: IslandId): { x: number; z: number; heading: number } {
     const isl = ISLAND_BY_ID[this.islands.some((i) => i.id === id) ? id : STARTING_ISLAND];
-    return { x: isl.x + 18, z: isl.z + isl.radius + 52, heading: 0 };
+    // Demirleme noktasından denize doğru, kıyıya sırtını dönerek
+    const n = seaward(isl.x, isl.z);
+    return { x: isl.x + n.x * (isl.radius + 60), z: isl.z + n.z * (isl.radius + 60), heading: Math.atan2(n.x, n.z) };
   }
 
   startSession(
@@ -388,6 +395,9 @@ export class Game {
     const p = pos ?? this.portSpawn(ps.lastPort);
     this.createPlayerShip(p.x, p.z, p.heading);
     this.cam.snapTo(p.x, p.z, p.heading);
+    // Işınlanınca (yeni oyun, ölüm, kayıt) çevredeki kara hemen kurulur
+    this.land.update(p.x, p.z, true);
+    this.towns.update(p.x, p.z, true);
     this.port.portLock = this.islands.find((i) => inPortZone(i, p.x, p.z))?.id ?? null;
     // Dünyayı baştan doldur
     this.spawner.fillWorld();
@@ -559,9 +569,7 @@ export class Game {
       pl.rudder = moveToward(pl.rudder, target, CONFIG.sailing.rudderRate * dt);
       stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt);
       this.borderDepth = applyWorldBounds(pl.kin, dt);
-      for (const isl of this.islands) {
-        if (resolveCircleCollision(pl.kin, isl.x, isl.z, solidRadius(isl))) pl.kin.speed = Math.min(pl.kin.speed, 5);
-      }
+      if (resolveLandCollision(pl.kin, pl.length * 0.32)) pl.kin.speed = Math.min(pl.kin.speed, 5);
       pl.tickReload(dt);
       if (this.input.isDown('KeyQ')) this.combat.fire(pl, 'port', 0, true);
       if (this.input.isDown('KeyE')) this.combat.fire(pl, 'starboard', 0, true);
@@ -686,6 +694,9 @@ export class Game {
     // Kameradan uzaktaki gemiler çizilmez ve görünümleri güncellenmez
     const fx = this.cam.focus.x;
     const fz = this.cam.focus.z;
+    // Kara parçaları ve kasabalar kameranın çevresinde yüklenir
+    this.land.update(fx, fz, this.frameCount < 2);
+    this.towns.update(fx, fz, this.frameCount < 2);
     for (const e of this.enemies) {
       e.sinceHit += frameDt;
       const near = dist(fx, fz, e.kin.x, e.kin.z) < DRAW_DIST;

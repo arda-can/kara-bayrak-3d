@@ -1,6 +1,7 @@
-import { CONFIG, HALF_WORLD } from '../data/config';
+import { CONFIG, HALF_H, HALF_W } from '../data/config';
+import { coastDist, nearestSea, seaLineClear, seaward } from '../world/land';
 import type { IslandDef } from '../data/islands';
-import { clamp, dist, lerp } from '../logic/mathx';
+import { clamp, dist } from '../logic/mathx';
 import { randRange, type Rng } from '../logic/rng';
 
 /** Büyüyen dünyadaki hedef gemi sayısı; oyuncu ilerledikçe üst sınıra çıkar. */
@@ -15,8 +16,9 @@ export function navyChance(plundered: number): number {
   return Math.min(s.navyChanceMax, s.navyChanceBase + plundered * s.navyChancePerPlunder);
 }
 
-export function isClearOfIslands(islands: readonly IslandDef[], x: number, z: number, margin: number): boolean {
-  return islands.every((i) => dist(i.x, i.z, x, z) > i.radius + margin);
+/** Nokta denizde ve kıyıdan en az margin kadar açıkta mı? (Akdeniz kara alanı.) */
+export function isClearOfIslands(_islands: readonly IslandDef[], x: number, z: number, margin: number): boolean {
+  return coastDist(x, z) < -margin;
 }
 
 export interface SpawnPoint {
@@ -31,65 +33,53 @@ export interface SpawnOptions {
 }
 
 /**
- * Ticaret rotası (iki ada arası) üzerinde, oyuncudan uzak ve adalardan açık bir
- * doğma noktası seçer. Uygun nokta bulunamazsa null.
+ * Oyuncunun çevresinde (min..max halkasında), denizde, kıyıdan ve diğer gemilerden açık
+ * bir doğma noktası seçer. Uygun nokta bulunamazsa null. Yön açık denize doğrudur.
  */
 export function pickSpawnPoint(
   rng: Rng,
-  islands: readonly IslandDef[],
+  _islands: readonly IslandDef[],
   px: number,
   pz: number,
   minPlayerDist: number = CONFIG.spawn.minPlayerDist,
   tries = 40,
   options: SpawnOptions = {},
 ): SpawnPoint | null {
-  if (islands.length < 2) return null;
-  const limit = HALF_WORLD - CONFIG.world.borderZone;
+  const maxD = Math.min(options.maxPlayerDist ?? 5000, 5000);
+  if (maxD <= minPlayerDist) return null;
+  const bx = HALF_W - CONFIG.world.borderZone;
+  const bz = HALF_H - CONFIG.world.borderZone;
   for (let n = 0; n < tries; n++) {
-    const a = islands[Math.floor(rng() * islands.length) % islands.length];
-    let b = islands[Math.floor(rng() * islands.length) % islands.length];
-    if (a === b) b = islands[(islands.indexOf(a) + 1) % islands.length];
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const len = Math.hypot(dx, dz) || 1;
-    const off = randRange(rng, -140, 140);
-    let lo = 0.2;
-    let hi = 0.8;
-    if (Number.isFinite(options.maxPlayerDist)) {
-      // Rotanın yerel menzil çemberi içinde kalan kısmını örnekle.
-      // Özellikle dış adalarda bütün dünya üstünde körlemesine arama yapma.
-      const rx = px - (a.x + (-dz / len) * off);
-      const rz = pz - (a.z + (dx / len) * off);
-      const along = (rx * dx + rz * dz) / len;
-      const across = (rx * dz - rz * dx) / len;
-      const radius = options.maxPlayerDist!;
-      if (Math.abs(across) >= radius) continue;
-      const reach = Math.sqrt(radius * radius - across * across);
-      lo = Math.max(lo, (along - reach) / len);
-      hi = Math.min(hi, (along + reach) / len);
-      if (lo >= hi) continue;
-    }
-    const t = randRange(rng, lo, hi);
-    const x = lerp(a.x, b.x, t) + (-dz / len) * off;
-    const z = lerp(a.z, b.z, t) + (dx / len) * off;
-    if (Math.abs(x) > limit || Math.abs(z) > limit) continue;
-    const playerDist = dist(px, pz, x, z);
-    if (playerDist < minPlayerDist || playerDist > (options.maxPlayerDist ?? Infinity)) continue;
+    const a = randRange(rng, -Math.PI, Math.PI);
+    // Alan eşit dağılsın: yarıçapın karesi düzgün
+    const r = Math.sqrt(randRange(rng, minPlayerDist * minPlayerDist, maxD * maxD));
+    const x = px + Math.sin(a) * r;
+    const z = pz + Math.cos(a) * r;
+    if (Math.abs(x) > bx || Math.abs(z) > bz) continue;
+    if (coastDist(x, z) > -70) continue;
     if (options.occupied?.some((p) => dist(p.x, p.z, x, z) < CONFIG.spawn.shipSpacing)) continue;
-    if (!isClearOfIslands(islands, x, z, 70)) continue;
-    const toward = rng() < 0.5 ? 1 : -1;
-    return { x, z, heading: Math.atan2(dx * toward, dz * toward) };
+    const n2 = seaward(x, z);
+    const heading = Math.atan2(n2.x, n2.z) + randRange(rng, -1.2, 1.2);
+    return { x, z, heading };
   }
   return null;
 }
 
-/** Dolaşan gemi için bir sonraki hedef: rastgele bir adanın açıklarında bir nokta. */
-export function pickWaypoint(rng: Rng, islands: readonly IslandDef[], x: number, z: number): { x: number; z: number } {
-  // Zaten yanında olduğu adayı seçme
-  const far = islands.filter((i) => dist(i.x, i.z, x, z) > i.radius + 320);
-  const pool = far.length > 0 ? far : islands;
-  const isl = pool[Math.floor(rng() * pool.length) % pool.length];
-  const ang = randRange(rng, -Math.PI, Math.PI);
-  const r = isl.radius + randRange(rng, 130, 220);
-  return { x: isl.x + Math.sin(ang) * r, z: isl.z + Math.cos(ang) * r };
+/** Dolaşan gemi için bir sonraki hedef: düz çizgiyle denizden ulaşılabilen açık bir nokta. */
+export function pickWaypoint(rng: Rng, _islands: readonly IslandDef[], x: number, z: number): { x: number; z: number } {
+  const bx = HALF_W - CONFIG.world.borderZone - 100;
+  const bz = HALF_H - CONFIG.world.borderZone - 100;
+  for (let n = 0; n < 30; n++) {
+    const a = randRange(rng, -Math.PI, Math.PI);
+    const r = randRange(rng, 350, 1400);
+    const wx = x + Math.sin(a) * r;
+    const wz = z + Math.cos(a) * r;
+    if (Math.abs(wx) > bx || Math.abs(wz) > bz) continue;
+    if (coastDist(wx, wz) > -100) continue;
+    if (!seaLineClear(x, z, wx, wz, 40)) continue;
+    return { x: wx, z: wz };
+  }
+  // Bulunamazsa açık denize doğru
+  const n2 = seaward(x, z);
+  return nearestSea(x + n2.x * 300, z + n2.z * 300, 60);
 }
