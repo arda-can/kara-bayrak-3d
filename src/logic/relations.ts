@@ -19,9 +19,9 @@ export function baseRelation(id: OwnerId): number {
 }
 
 /** Bu değerin altında devletin donanması seni avlar. */
-export const HOSTILE_AT = -30;
+export const HOSTILE_AT = -45;
 /** Bu değerin altında devletin limanları sana kapanır. */
-export const PORT_CLOSED_AT = -60;
+export const PORT_CLOSED_AT = -70;
 
 export function relationLabel(v: number): string {
   if (v >= 50) return 'Dost';
