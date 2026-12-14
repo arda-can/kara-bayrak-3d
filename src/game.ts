@@ -16,6 +16,8 @@ import { applyDeathPenalty, dayOf, inPortZone } from './logic/rules';
 import { applyWorldBounds, stepKinematics } from './logic/sailing';
 import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
+import { applyDeed, driftRelations, navyHunts, type Deed } from './logic/relations';
+import { GROUPS, STATES, isState } from './data/factions';
 import { AMMO, merchantsFear, namLevel, namTitle } from './logic/crew';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
 import { FixedLoop } from './loop';
@@ -523,6 +525,21 @@ export class Game {
     this.menus.showMain();
   }
 
+  /** Bir tarafın gemisine yapılan iş: ilişkiler değişir, donanmalar tavır alır. */
+  deed(e: Enemy, d: Deed): void {
+    if (!e.owner) return;
+    const wasHostile = navyHunts(this.ps.rel, e.owner);
+    const { expelled } = applyDeed(this.ps.rel, e.owner, d, this.ps.group);
+    if (expelled && this.ps.group) {
+      this.notes.push(`${GROUPS[this.ps.group].name} seni aralarından attı!`, 'bad');
+      this.ps.group = null;
+    }
+    if (!wasHostile && navyHunts(this.ps.rel, e.owner) && isState(e.owner)) {
+      this.notes.push(`${STATES[e.owner].name} donanması artık seni avlıyor`, 'bad');
+    }
+    this.spawner.refreshBehaviors();
+  }
+
   /** Nam puanı ekler, seviye atlayınca bildirir. */
   gainNam(n: number): void {
     const before = namLevel(this.ps.nam);
@@ -531,6 +548,7 @@ export class Game {
     if (after > before) {
       this.notes.push(`Namın yürüdü! Seviye ${after}: ${namTitle(after)}`, 'good');
       if (!merchantsFear(before) && merchantsFear(after)) this.notes.push('Tüccarlar artık bayrağını görünce kaçıyor', 'info');
+      this.spawner.refreshBehaviors();
     }
   }
 
@@ -573,6 +591,7 @@ export class Game {
     if (day !== this.lastDay) {
       this.lastDay = day;
       advanceMarket(this.market, day);
+      driftRelations(this.ps.rel, this.ps.group);
       this.notes.push(`Gün ${day} başladı: pazar fiyatları değişti`, 'info');
     }
     updateWind(this.wind, dt, this.rng);
@@ -785,7 +804,7 @@ export class Game {
         const p = e.view.root.position;
         entries.push({
           id: e.id,
-          name: e.def.name,
+          name: e.name,
           x: p.x,
           y: e.length * 0.62,
           z: p.z,

@@ -1,3 +1,5 @@
+import { GROUPS, GROUP_IDS, STATES, STATE_IDS } from '../data/factions';
+import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLabel } from '../logic/relations';
 import { CONFIG } from '../data/config';
 import { GOODS, GOOD_IDS } from '../data/goods';
 import type { IslandDef } from '../data/islands';
@@ -248,7 +250,7 @@ export class PortMenu {
   }
 
   private renderTavern(isl: IslandDef, p: PlayerState, maxCrew: number): void {
-    const price = isl.services.tavern ? RECRUIT_PRICE : Math.round(RECRUIT_PRICE * 1.5);
+    const price = Math.round((isl.services.tavern ? RECRUIT_PRICE : RECRUIT_PRICE * 1.5) * memberDiscount(isl, p.group));
     const box = el('div', 'repair', undefined, this.body);
     el('div', '', `Tayfa: ${p.crew} / ${maxCrew}`, box);
     el('div', 'dim', `Adam başı ${price} altın${isl.services.tavern ? '' : ' (meyhane yok, köyden adam: pahalı)'}. Az tayfayla toplar yavaş dolar, çok azla gemi de yavaşlar.`, box);
@@ -263,6 +265,48 @@ export class PortMenu {
     b.disabled = full <= 0;
     const lv = namLevel(p.nam);
     el('div', 'dim note-line', `Nam: seviye ${lv} · ${namTitle(lv)} (${Math.round(namProgress(p.nam) * 100)}%). ${merchantsFear(lv) ? 'Tüccarlar bayrağından korkuyor.' : `Seviye ${MERCHANT_FEAR_LEVEL}'e kadar tüccarlar senden korkmaz.`}`, this.body);
+    this.renderFactions(isl, p);
+  }
+
+  /** Bu limanın korsan grubu (katılma/ayrılma) ve tüm taraflarla ilişkiler. */
+  private renderFactions(isl: IslandDef, p: PlayerState): void {
+    const box = el('div', 'factions', undefined, this.body);
+    const here = GROUP_IDS.find((g) => GROUPS[g].home === isl.id);
+    if (here) {
+      const gd = GROUPS[here];
+      el('div', '', `${gd.name}`, box);
+      el('div', 'dim', gd.desc, box);
+      if (p.group === here) {
+        el('div', 'good', 'Bu grubun üyesisin: yuvalarında adam %25 ucuz, yağmanın %10\'u gruba.', box);
+        button('Gruptan ayrıl', () => this.act(() => {
+          leaveGroup(p.rel, here);
+          p.group = null;
+          this.api.notify(`${gd.name} grubundan ayrıldın`, 'bad');
+        }), 'btn small', box);
+      } else {
+        const block = canJoin(here, p.nam, p.rel, p.group);
+        const why: Record<string, string> = {
+          notJoinable: 'Bu grup yabancı reis almaz.',
+          nam: `Katılmak için Nam seviyesi ${gd.joinNam} gerekli.`,
+          relation: 'Sana henüz güvenmiyorlar (ilişkini düzelt).',
+        };
+        if (block && block !== 'already') el('div', 'dim', why[block], box);
+        const b = button(`${gd.name} grubuna katıl`, () => this.act(() => {
+          joinGroup(p.rel, here, p.group);
+          p.group = here;
+          this.api.notify(`${gd.name} seni aralarına aldı!`, 'good');
+        }), 'btn wide', box);
+        b.disabled = block !== null;
+      }
+    }
+    const t = el('table', 'rel-table', undefined, box);
+    const row = (name: string, v: number, mine = false) => {
+      const tr = el('tr', mine ? 'mine' : '', undefined, t);
+      el('td', '', name, tr);
+      el('td', v >= 15 ? 'good' : v <= HOSTILE_AT ? 'bad' : 'dim', `${relationLabel(v)} (${v > 0 ? '+' : ''}${Math.round(v)})`, tr);
+    };
+    for (const s of STATE_IDS) row(STATES[s].name, p.rel[s]);
+    for (const g of GROUP_IDS) if (g !== 'karaBayrak' || p.group === g || isl.id === GROUPS[g].home) row(GROUPS[g].name + (GROUPS[g].aggressive ? ' ⚔' : ''), p.rel[g], p.group === g);
   }
 
   private hire(p: PlayerState, n: number, maxCrew: number, price: number): void {

@@ -589,6 +589,35 @@ scenario('mühimmat ve barut', async ({ browser }) => {
   await page.close();
 });
 
+scenario('taraflar ve korsan grupları', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { for (let i = 0; i < 6; i++) window.game.spawner.spawnRandomEnemy(300, 1500); });
+  const owners = await ev(page, () => window.game.enemies.map((e) => ({ o: e.owner, n: e.name })));
+  check('doğan gemilerin sahibi ve adı var', owners.length > 0 && owners.every((x) => x.o && x.n), JSON.stringify(owners.slice(0, 4)));
+  // Bir Venedik gemisine ateş: ilişki düşer
+  const r = await ev(page, () => {
+    const g = window.game;
+    const e = g.enemies[0];
+    g.spawner.assignOwner(e, 'merchant', 'venice');
+    const v0 = g.ps.rel.venice;
+    g.deed(e, 'attack');
+    return { v0, v1: g.ps.rel.venice, o: g.ps.rel.ottoman };
+  });
+  check('Venedik gemisine saldırı ilişkiyi düşürür', r.v1 < r.v0, JSON.stringify(r));
+  // Cezayir meyhanesinde gruba katıl
+  await ev(page, () => { const g = window.game; g.ps.nam = 5000; g.port.open(g.islands.find((i) => i.id === 'cezayir')); });
+  await page.waitForFunction(() => window.game.mode === 'port');
+  await clickText(page, '.tab', 'Meyhane');
+  check('taraflar tablosu görünür', await ev(page, () => document.querySelectorAll('.rel-table tr').length >= 15));
+  await clickText(page, '.port-body .btn', 'Cezayir Reisleri grubuna katıl');
+  check('Cezayir Reislerine katılınır', await ev(page, () => window.game.ps.group === 'cezayirReis'));
+  await page.keyboard.press('Escape');
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
 // ------------------------------------------------------------------ çalıştırıcı
 
 const server = await startServer();

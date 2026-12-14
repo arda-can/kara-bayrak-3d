@@ -17,6 +17,7 @@ export type EnemyTypeId =
   | 'navyPatrol'
   | 'navyFrigate'
   | 'rivalPirate'
+  | 'corsairGalliot'
   | 'ghostGalleon';
 /** Mermi tipleri. Faz 1'de yalnızca 'ball' (Gülle) kullanılır. */
 export type AmmoId = 'ball' | 'chain' | 'grape';

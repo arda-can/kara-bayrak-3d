@@ -1,12 +1,15 @@
 import { desiredEnemyCount, navyChance, pickSpawnPoint, pickWaypoint } from '../ai/spawnRules';
 import { CONFIG } from '../data/config';
-import { ENEMIES, activeEnemies, type EnemyDef } from '../data/enemies';
+import { ENEMIES, type EnemyDef } from '../data/enemies';
 import { SHIPS } from '../data/ships';
 import type { EnemyTypeId } from '../data/types';
 import { Enemy } from '../entities/ship';
 import { generateLoot } from '../logic/loot';
 import { DEG, dist } from '../logic/mathx';
-import { pickWeighted, randRange } from '../logic/rng';
+import { randRange } from '../logic/rng';
+import { behaviorFor, pickOwner, pickTemplate, shipName, type Category } from '../ai/owners';
+import { ownerColor, type OwnerId } from '../data/factions';
+import { namLevel } from '../logic/crew';
 import type { Game } from '../game';
 
 /** Düşman doğurma ve dünya trafiğinin dengelenmesi. */
@@ -48,18 +51,39 @@ export class SpawnSystem {
 
   spawnRandomEnemy(minPlayerDist: number = CONFIG.spawn.minPlayerDist, maxPlayerDist = Infinity): Enemy | null {
     const g = this.g;
-    const pool = activeEnemies();
-    const navy = pool.filter((d) => d.faction === 'navy');
-    const others = pool.filter((d) => d.faction !== 'navy');
     const progress = g.ps.stats.plundered + g.ps.stats.sunk;
-    const group = navy.length > 0 && (others.length === 0 || g.rng() < navyChance(progress)) ? navy : others;
-    if (group.length === 0) return null;
-    const def = pickWeighted(g.rng, group, (d) => d.spawnWeight);
+    const r = g.rng();
+    const nc = navyChance(progress);
+    const cat: Category = r < nc ? 'navy' : r < nc + CONFIG.spawn.corsairChance ? 'corsair' : 'merchant';
     const sp = pickSpawnPoint(g.rng, g.islands, g.player.kin.x, g.player.kin.z, minPlayerDist, 160, {
       maxPlayerDist,
       occupied: g.enemies.filter((e) => !e.sinking).map((e) => e.kin),
     });
-    return sp ? this.spawnEnemy(def, sp.x, sp.z, sp.heading) : null;
+    if (!sp) return null;
+    const def = pickTemplate(g.rng, cat, progress);
+    const owner = pickOwner(g.rng, cat, sp.x, sp.z, g.ps.group);
+    const e = this.spawnEnemy(def, sp.x, sp.z, sp.heading);
+    this.assignOwner(e, cat, owner);
+    return e;
+  }
+
+  /** İlişkiler değişince henüz kızışmamış gemilerin tavrını tazeler. */
+  refreshBehaviors(): void {
+    const g = this.g;
+    const lv = namLevel(g.ps.nam);
+    for (const e of g.enemies) {
+      if (!e.owner || !e.category || e.sinking || e.ai === 'surrendered' || e.ai === 'released') continue;
+      e.behavior = behaviorFor(e.category, e.owner, g.ps.rel, g.ps.group, lv);
+    }
+  }
+
+  assignOwner(e: Enemy, cat: Category, owner: OwnerId): void {
+    const g = this.g;
+    e.owner = owner;
+    e.category = cat;
+    e.behavior = behaviorFor(cat, owner, g.ps.rel, g.ps.group, namLevel(g.ps.nam));
+    e.name = shipName(e.def, owner);
+    e.setFlag(ownerColor(owner));
   }
 
   debugSpawn(type: EnemyTypeId): void {

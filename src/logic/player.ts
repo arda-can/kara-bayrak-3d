@@ -1,3 +1,5 @@
+import type { GroupId } from '../data/factions';
+import { startRelations, type Relations } from './relations';
 import { GOOD_IDS } from '../data/goods';
 import { STARTING_ISLAND } from '../data/islands';
 import { SHIPS, STARTING_SHIP } from '../data/ships';
@@ -24,6 +26,10 @@ export interface PlayerState {
   mapPieces: number;
   /** Nam puanı (seviye 1-20, bkz. logic/crew). */
   nam: number;
+  /** Taraflarla ilişkiler. */
+  rel: Relations;
+  /** Katıldığın korsan grubu. */
+  group: GroupId | null;
 }
 
 export function emptyCargo(): Record<GoodId, number> {
@@ -51,5 +57,7 @@ export function createNewPlayer(): PlayerState {
     ammo: 'ball',
     mapPieces: 0,
     nam: 0,
+    rel: startRelations(),
+    group: null,
   };
 }

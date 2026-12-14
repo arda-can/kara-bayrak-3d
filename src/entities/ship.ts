@@ -1,5 +1,6 @@
 import { CONFIG } from '../data/config';
-import type { EnemyDef } from '../data/enemies';
+import type { EnemyBehavior, EnemyDef } from '../data/enemies';
+import type { OwnerId } from '../data/factions';
 import type { AmmoId, Faction } from '../data/types';
 import { crewSpeedMult } from '../logic/crew';
 import type { AiState } from '../ai/enemyFsm';
@@ -191,6 +192,13 @@ export class Enemy extends Ship {
   wp = { x: 0, z: 0 };
   /** Oyuncudan uzakta, işi bitmiş halde geçen süre (temizlik için). */
   idleFar = 0;
+  /** Geminin sahibi (devlet veya korsan grubu). */
+  owner: OwnerId | null = null;
+  category: 'merchant' | 'navy' | 'corsair' | null = null;
+  /** Bu gemi için geçerli davranış (sahibine ve ilişkilere göre). */
+  behavior: EnemyBehavior;
+  /** Ekranda görünen ad: "Venedik Ticaret Kalyonu". */
+  name: string;
 
   constructor(
     readonly def: EnemyDef,
@@ -198,5 +206,12 @@ export class Enemy extends Ship {
     public loot: Loot,
   ) {
     super(opts);
+    this.behavior = def.behavior;
+    this.name = def.name;
+  }
+
+  setFlag(color: number): void {
+    this.view.flagMat.color.set(color);
+    this.view.flagMat.emissive.set(color);
   }
 }

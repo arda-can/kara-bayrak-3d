@@ -1,3 +1,4 @@
+import { POWER_COLORS } from '../data/factions';
 import * as THREE from 'three';
 import type { IslandDef } from '../data/islands';
 import type { PowerId } from '../data/types';
@@ -7,21 +8,7 @@ import { BEACH_W, coastDist, terrainHeight } from './land';
 import * as M from './medDecor';
 
 /** Devletlerin bayrak renkleri. */
-export const POWER_COLORS: Record<PowerId, number> = {
-  ottoman: 0xc0392b,
-  venice: 0xd4a017,
-  spain: 0xf1c40f,
-  papal: 0xf5f0e1,
-  genoa: 0xe8e8e8,
-  france: 0x2b4ea0,
-  portugal: 0x2e7d32,
-  malta: 0x8b1a1a,
-  tunis: 0x1e8449,
-  morocco: 0xa93226,
-  ragusa: 0x7d3c98,
-  corsair: 0x141418,
-  none: 0x777777,
-};
+export { POWER_COLORS };
 
 const WALLS: Record<IslandDef['style'], number[]> = {
   ottoman: [0xf2ead8, 0xe9dcc4, 0xf7f2e6],

@@ -61,7 +61,7 @@ export function updateEnemy(e: Enemy, w: AiWorld): void {
   const next = nextState({
     state: prev,
     timeInState: e.aiTime,
-    behavior: e.def.behavior,
+    behavior: e.behavior,
     dist: d,
     hp: e.hp,
     maxHp: e.maxHp,

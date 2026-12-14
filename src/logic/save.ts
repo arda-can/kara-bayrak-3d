@@ -8,6 +8,8 @@ import { CONFIG } from '../data/config';
 import type { MarketState } from './economy';
 import { clamp } from './mathx';
 import { AMMO } from './crew';
+import { GROUPS } from '../data/factions';
+import { startRelations } from './relations';
 import { createNewPlayer, type PlayerState } from './player';
 import { computeStats } from './upgrades';
 import type { WindState } from './wind';
@@ -64,6 +66,11 @@ function normalize(raw: any): SaveData {
   player.crew = clamp(Math.floor(num(p.crew, maxCrew)), 0, maxCrew);
   player.nam = Math.max(0, num(p.nam, 0));
   if (!AMMO[player.ammo]) player.ammo = 'ball';
+  player.rel = startRelations();
+  for (const id of Object.keys(player.rel) as (keyof typeof player.rel)[]) {
+    player.rel[id] = clamp(num(p.rel?.[id], player.rel[id]), -100, 100);
+  }
+  player.group = typeof p.group === 'string' && p.group in GROUPS ? p.group : null;
   if (!ISLAND_BY_ID[player.lastPort]) player.lastPort = def.lastPort;
   const disc: IslandId[] = Array.isArray(p.discovered) ? p.discovered.filter((id: IslandId) => !!ISLAND_BY_ID[id]) : [];
   player.discovered = [...new Set<IslandId>([...def.discovered, ...disc])];

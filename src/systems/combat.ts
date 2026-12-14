@@ -8,6 +8,8 @@ import type { Enemy, Ship } from '../entities/ship';
 import { applyDamage, broadsideShots, pointHitsShip, stepBall, type Side } from '../logic/combat';
 import { emptyLoot, sinkLoot, splitIntoCrates, takeLoot, type TakeResult } from '../logic/loot';
 import { dist } from '../logic/mathx';
+import { GROUP_SHARE } from '../logic/relations';
+import { GROUPS } from '../data/factions';
 import { AMMO, NAM_GAIN, addSailDamage, crewLoss, crewReloadMult, merchantsFear, namLevel } from '../logic/crew';
 import { randRange } from '../logic/rng';
 import { applyWorldBounds, resolveCircleCollision, stepKinematics } from '../logic/sailing';
@@ -102,13 +104,20 @@ export class CombatSystem {
   board(e: Enemy): void {
     const g = this.g;
     const r = takeLoot(g.ps, e.loot, g.stats.cargo);
+    if (g.ps.group && r.gold > 0) {
+      const share = Math.floor(r.gold * GROUP_SHARE);
+      g.ps.gold -= share;
+      r.gold -= share;
+      g.notes.push(`${GROUPS[g.ps.group].name} payı: ${fmt(share)} altın`, 'info');
+    }
     e.plundered = true;
+    g.deed(e, 'plunder');
     e.loot = emptyLoot();
     e.ai = 'released';
     e.aiTime = 0;
     e.wp = pickWaypoint(g.rng, g.islands, e.kin.x, e.kin.z);
     g.ps.stats.plundered += 1;
-    g.notes.push(`${e.def.name} yağmalandı!`, 'good');
+    g.notes.push(`${e.name} yağmalandı!`, 'good');
     g.gainNam(NAM_GAIN.plunder);
     this.collect(r, e.kin.x, e.kin.z, e.id);
   }
@@ -119,7 +128,8 @@ export class CombatSystem {
     e.sinkT = 0;
     e.kin.sail = 0;
     g.ps.stats.sunk += 1;
-    g.gainNam(e.def.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
+    g.deed(e, 'sink');
+    g.gainNam(e.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
     g.effects.splash(e.kin.x, e.kin.z, 2);
     let crates = 0;
     if (!e.plundered) {
@@ -136,7 +146,7 @@ export class CombatSystem {
       }
     }
     e.loot = emptyLoot();
-    g.notes.push(`${e.def.name} battı!${crates > 0 ? ' Sandıklar denizde, 30 saniyen var.' : ''}`, 'info');
+    g.notes.push(`${e.name} battı!${crates > 0 ? ' Sandıklar denizde, 30 saniyen var.' : ''}`, 'info');
   }
 
   stepEnemies(dt: number, alive: boolean): void {
@@ -153,7 +163,7 @@ export class CombatSystem {
       merchantFear: merchantsFear(namLevel(g.ps.nam)),
       onSurrender: (e) => {
         e.showWhiteFlag();
-        g.notes.push(k(`${e.def.name} teslim oldu! Yanaş ve F ile borda et`, `${e.def.name} teslim oldu! Yanaş ve yağmala`), 'good');
+        g.notes.push(k(`${e.name} teslim oldu! Yanaş ve F ile borda et`, `${e.name} teslim oldu! Yanaş ve yağmala`), 'good');
       },
     };
 
@@ -238,6 +248,7 @@ export class CombatSystem {
           e.hp = applyDamage(e.hp, hull);
           e.crew -= crewLoss(b.damage, b.ammo, e.crew, g.rng);
           e.sailDmg = addSailDamage(e.sailDmg, b.damage, b.ammo);
+          if (!e.provoked) g.deed(e, 'attack');
           e.provoked = true;
           e.sinceHit = 0;
           if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), hull);

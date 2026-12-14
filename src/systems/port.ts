@@ -1,3 +1,5 @@
+import { portClosed, portOwner } from '../logic/relations';
+import { ownerName } from '../data/factions';
 import { k } from '../ui/device';
 import { CONFIG } from '../data/config';
 import { ISLAND_BY_ID, type IslandDef } from '../data/islands';
@@ -75,7 +77,9 @@ export class PortSystem {
     if (this.portLock && !inPortZone(ISLAND_BY_ID[this.portLock], pl.x, pl.z, 25)) this.portLock = null;
 
     if (this.boardTarget) {
-      this.hint = k(`F: ${this.boardTarget.def.name} — borda et ve ganimeti al`, `${this.boardTarget.def.name}: Yağmala'ya bas`);
+      this.hint = k(`F: ${this.boardTarget.name} — borda et ve ganimeti al`, `${this.boardTarget.name}: Yağmala'ya bas`);
+    } else if (zone && portClosed(zone, g.ps.rel)) {
+      this.hint = `${zone.name} limanı sana kapalı: ${ownerName(portOwner(zone)!)} seninle kan davalı`;
     } else if (zone && this.portLock !== zone.id) {
       if (canDock(zone, pl.x, pl.z, pl.speed)) {
         this.open(zone);

@@ -119,6 +119,8 @@ export const CONFIG = {
   },
 
   spawn: {
+    /** Korsan grubu gemisi doğma olasılığı. */
+    corsairChance: 0.25,
     minEnemies: 32,
     maxEnemies: 44,
     /** Oyuncunun çevresinde hedeflenen hareketli gemi trafiği. */
