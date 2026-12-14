@@ -137,7 +137,7 @@ export class Menus {
       cont.disabled = !this.api.hasSave();
       button('Yeni Oyun', () => (this.api.hasSave() ? this.show('confirmNew') : this.api.newGame()), 'btn big primary', p);
       button('Ayarlar', () => this.show('settings'), 'btn big', p);
-      el('div', 'controls', `W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita · ESC duraklat${this.api.debug ? ' · F1 hata ayıklama' : ''}`, p);
+      el('div', 'controls hide-touch', `W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita · ESC duraklat${this.api.debug ? ' · F1 hata ayıklama' : ''}`, p);
     } else if (screen === 'pause') {
       this.back = 'pause';
       el('h1', 'title small', 'Duraklatıldı', p);
@@ -146,7 +146,7 @@ export class Menus {
       button('Kaydet', () => this.api.saveNow(), 'btn big', p);
       button('Ayarlar', () => this.show('settings'), 'btn big', p);
       button('Ana Menü', () => this.api.toMainMenu(), 'btn big', p);
-      el('div', 'controls', 'W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita', p);
+      el('div', 'controls hide-touch', 'W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita', p);
     } else if (screen === 'confirmNew') {
       el('h1', 'title small', 'Yeni Oyun', p);
       el('div', 'subtitle', 'Mevcut kayıt silinecek. Emin misin?', p);

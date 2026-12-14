@@ -1,4 +1,4 @@
-import { CONFIG, HALF_WORLD } from '../data/config';
+import { CONFIG, HALF_H, HALF_W } from '../data/config';
 import { clamp, wrapAngle } from './mathx';
 import { windMultiplier } from './wind';
 
@@ -60,15 +60,16 @@ export function stepKinematics(
  */
 export function applyWorldBounds(k: { x: number; z: number }, dt: number): number {
   const zone = CONFIG.world.borderZone;
-  const inner = HALF_WORLD - zone;
   let depth = 0;
   for (const axis of ['x', 'z'] as const) {
+    const half = axis === 'x' ? HALF_W : HALF_H;
+    const inner = half - zone;
     const v = k[axis];
     const over = Math.abs(v) - inner;
     if (over > 0) {
       const f = clamp(over / zone, 0, 1);
       depth = Math.max(depth, f);
-      k[axis] = clamp(v - Math.sign(v) * CONFIG.world.borderPush * f * dt, -HALF_WORLD, HALF_WORLD);
+      k[axis] = clamp(v - Math.sign(v) * CONFIG.world.borderPush * f * dt, -half, half);
     }
   }
   return depth;

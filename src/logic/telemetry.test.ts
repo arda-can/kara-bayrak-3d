@@ -31,7 +31,7 @@ describe('oynanış kaydı: kapalıyken', () => {
     r.shot(view({ dist: 100 }));
     r.hit(view(), 10);
     r.taken(5);
-    r.loot({ gold: 50, goods: { rum: 3 }, leftBehind: 0 }, 7);
+    r.loot({ gold: 50, goods: { wine: 3 }, leftBehind: 0 }, 7);
     r.sale(100, 4);
     r.spend('repair', 20);
     r.died(10, 2);
@@ -81,7 +81,7 @@ describe('oynanış kaydı: denemeler ve süreler', () => {
     r.shot(view({ dist: 200 }));
     run(r, 20, view({ dist: 200 }), view({ dist: 200, ai: 'attack' })); // savaş
     run(r, 8, view({ dist: 100, ai: 'surrendered' }), view({ dist: 100, ai: 'surrendered' })); // ganimete ulaşma
-    r.loot({ gold: 120, goods: { rum: 5 }, leftBehind: 1 }, 7);
+    r.loot({ gold: 120, goods: { wine: 5 }, leftBehind: 1 }, 7);
     const a = r.sessions[0].attempts[0];
     expect(a.outcome).toBe('boarded');
     expect(a.searchSec).toBeCloseTo(30, 0);
@@ -89,7 +89,7 @@ describe('oynanış kaydı: denemeler ve süreler', () => {
     expect(a.fightSec).toBeCloseTo(20, 0);
     expect(a.lootSec).toBeCloseTo(8, 0);
     expect(a.lootGold).toBe(120);
-    expect(a.lootGoods).toEqual({ rum: 5 });
+    expect(a.lootGoods).toEqual({ wine: 5 });
     expect(a.leftBehind).toBe(1);
   });
 

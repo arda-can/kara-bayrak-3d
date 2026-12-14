@@ -1,12 +1,15 @@
 import { desiredEnemyCount, navyChance, pickSpawnPoint, pickWaypoint } from '../ai/spawnRules';
 import { CONFIG } from '../data/config';
-import { ENEMIES, activeEnemies, type EnemyDef } from '../data/enemies';
+import { ENEMIES, type EnemyDef } from '../data/enemies';
 import { SHIPS } from '../data/ships';
 import type { EnemyTypeId } from '../data/types';
 import { Enemy } from '../entities/ship';
 import { generateLoot } from '../logic/loot';
 import { DEG, dist } from '../logic/mathx';
-import { pickWeighted, randRange } from '../logic/rng';
+import { randRange } from '../logic/rng';
+import { behaviorFor, pickOwner, pickTemplate, shipName, type Category } from '../ai/owners';
+import { ownerColor, type OwnerId } from '../data/factions';
+import { namLevel } from '../logic/crew';
 import type { Game } from '../game';
 
 /** Düşman doğurma ve dünya trafiğinin dengelenmesi. */
@@ -23,7 +26,7 @@ export class SpawnSystem {
       def,
       {
         faction: def.faction,
-        spec: { length: cls.length, width: cls.width, masts: cls.masts, cannonsPerSide: def.cannonsPerSide },
+        spec: { length: cls.length, width: cls.width, masts: cls.masts, cannonsPerSide: def.cannonsPerSide, oars: cls.oars },
         x,
         z,
         heading,
@@ -46,20 +49,43 @@ export class SpawnSystem {
     return e;
   }
 
-  spawnRandomEnemy(minPlayerDist: number = CONFIG.spawn.minPlayerDist, maxPlayerDist = Infinity): Enemy | null {
+  spawnRandomEnemy(minPlayerDist: number = CONFIG.spawn.minPlayerDist, maxPlayerDist = Infinity, force?: Category): Enemy | null {
     const g = this.g;
-    const pool = activeEnemies();
-    const navy = pool.filter((d) => d.faction === 'navy');
-    const others = pool.filter((d) => d.faction !== 'navy');
     const progress = g.ps.stats.plundered + g.ps.stats.sunk;
-    const group = navy.length > 0 && (others.length === 0 || g.rng() < navyChance(progress)) ? navy : others;
-    if (group.length === 0) return null;
-    const def = pickWeighted(g.rng, group, (d) => d.spawnWeight);
+    const r = g.rng();
+    const nc = navyChance(progress);
+    // Korsanlar oyuncu namlandıkça sıklaşır; ilk saatlerde deniz çoğunlukla tüccar
+    const cc = Math.min(CONFIG.spawn.corsairChance, 0.1 + progress * 0.015);
+    const cat: Category = force ?? (r < nc ? 'navy' : r < nc + cc ? 'corsair' : 'merchant');
     const sp = pickSpawnPoint(g.rng, g.islands, g.player.kin.x, g.player.kin.z, minPlayerDist, 160, {
       maxPlayerDist,
       occupied: g.enemies.filter((e) => !e.sinking).map((e) => e.kin),
     });
-    return sp ? this.spawnEnemy(def, sp.x, sp.z, sp.heading) : null;
+    if (!sp) return null;
+    const def = pickTemplate(g.rng, cat, progress);
+    const owner = pickOwner(g.rng, cat, sp.x, sp.z, g.ps.group);
+    const e = this.spawnEnemy(def, sp.x, sp.z, sp.heading);
+    this.assignOwner(e, cat, owner);
+    return e;
+  }
+
+  /** İlişkiler değişince henüz kızışmamış gemilerin tavrını tazeler. */
+  refreshBehaviors(): void {
+    const g = this.g;
+    const lv = namLevel(g.ps.nam);
+    for (const e of g.enemies) {
+      if (!e.owner || !e.category || e.sinking || e.ai === 'surrendered' || e.ai === 'released') continue;
+      e.behavior = behaviorFor(e.category, e.owner, g.ps.rel, g.ps.group, lv);
+    }
+  }
+
+  assignOwner(e: Enemy, cat: Category, owner: OwnerId): void {
+    const g = this.g;
+    e.owner = owner;
+    e.category = cat;
+    e.behavior = behaviorFor(cat, owner, g.ps.rel, g.ps.group, namLevel(g.ps.nam));
+    e.name = shipName(e.def, owner);
+    e.setFlag(ownerColor(owner));
   }
 
   debugSpawn(type: EnemyTypeId): void {
@@ -75,7 +101,8 @@ export class SpawnSystem {
     const g = this.g;
     const want = desiredEnemyCount(g.ps.stats.plundered + g.ps.stats.sunk);
     // İlk yelken açışta da trafik görülsün; kalan gemiler dünya rotalarını doldurur.
-    for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) this.spawnRandomEnemy(420, 1300);
+    // İlk yelken açışta yakında av olsun
+    for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) this.spawnRandomEnemy(420, 1300, i === 0 ? 'merchant' : undefined);
     for (let i = g.enemies.length; i < want; i++) this.spawnRandomEnemy();
   }
 

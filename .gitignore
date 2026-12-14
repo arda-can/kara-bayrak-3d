@@ -3,3 +3,7 @@ dist
 *.log
 .vite
 e2e/out
+android/*.keystore
+android/app-release*
+android/app/
+android/build/

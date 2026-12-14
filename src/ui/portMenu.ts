@@ -1,12 +1,16 @@
+import { GROUPS, GROUP_IDS, STATES, STATE_IDS, ownerName } from '../data/factions';
+import { portOwner } from '../logic/relations';
+import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLabel } from '../logic/relations';
 import { CONFIG } from '../data/config';
 import { GOODS, GOOD_IDS } from '../data/goods';
 import type { IslandDef } from '../data/islands';
-import { SHIPS } from '../data/ships';
+import { SHIPS, BRANCH_NAMES } from '../data/ships';
 import type { ShipId } from '../data/types';
 import { buyShip, shipOffers, tradeInValue } from '../logic/shipyard';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades';
 import { buyGoods, buyPrice, cargoUsed, sellGoods, sellPrice, type MarketState } from '../logic/economy';
 import type { PlayerState } from '../logic/player';
+import { MERCHANT_FEAR_LEVEL, RECRUIT_PRICE, merchantsFear, namLevel, namProgress, namTitle, recruit } from '../logic/crew';
 import { buyUpgrade, checkUpgrade, computeStats, missingHp, repair, repairCost } from '../logic/upgrades';
 import { button, el, fmt } from './dom';
 import type { NoteKind } from './hud';
@@ -18,6 +22,9 @@ export interface PortApi {
   /** Oyuncu durumu değişti (istatistikleri ve HUD'ı tazele). */
   changed(): void;
   closed(): void;
+  /** Bu kasabaya akın başlat (menü kapanır). */
+  raid(isl: IslandDef): void;
+  canRaid(isl: IslandDef): boolean;
   notify(text: string, kind?: NoteKind): void;
   /** Oyuncunun gemisi değişti: modeli ve değerleri yeniden kur. */
   shipChanged(): void;
@@ -26,8 +33,6 @@ export interface PortApi {
   spent(kind: 'trade' | 'repair' | 'upgrade' | 'ship', gold: number): void;
 }
 
-/** Meyhane içeriği hazır olunca true yapılır. */
-const TAVERN_READY = false;
 
 type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair';
 const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım' };
@@ -58,7 +63,7 @@ export class PortMenu {
     this.tabs = el('div', 'tabs', undefined, panel);
     this.body = el('div', 'port-body', undefined, panel);
     const foot = el('div', 'port-foot', undefined, panel);
-    el('span', 'dim', 'ESC: denize açıl', foot);
+    el('span', 'dim hide-touch', 'ESC: denize açıl', foot);
     button('Denize Açıl', () => this.close(), 'btn primary', foot);
   }
 
@@ -87,8 +92,8 @@ export class PortMenu {
     if (s.market) tabs.push('market');
     if (s.shipyard) tabs.push('shipyard');
     if (s.shipSales && s.shipSales.length > 0) tabs.push('ships');
-    // Meyhane (mürettebat, söylentiler) henüz yok: boş bir sekme göstermiyoruz.
-    if (s.tavern && TAVERN_READY) tabs.push('tavern');
+    // Her limanda adam bulunur; meyhanesi olmayan küçük limanlarda daha pahalı
+    tabs.push('tavern');
     if (s.repair) tabs.push('repair');
     return tabs;
   }
@@ -100,7 +105,7 @@ export class PortMenu {
     const stats = computeStats(p.shipId, p.upgrades);
     this.title.textContent = isl.name;
     this.sub.textContent = isl.description;
-    this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}`;
+    this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}  ·  Tayfa ${p.crew}/${stats.crew}`;
 
     this.tabs.replaceChildren();
     for (const t of this.availableTabs()) {
@@ -115,7 +120,7 @@ export class PortMenu {
     if (this.tab === 'market') this.renderMarket(isl, p, stats.cargo);
     else if (this.tab === 'shipyard') this.renderShipyard(isl, p);
     else if (this.tab === 'ships') this.renderShips(isl, p);
-    else if (this.tab === 'tavern') this.renderTavern();
+    else if (this.tab === 'tavern') this.renderTavern(isl, p, stats.crew);
     else this.renderRepair(isl, p);
   }
 
@@ -134,10 +139,13 @@ export class PortMenu {
     const tb = el('tbody', undefined, undefined, table);
     const free = capacity - cargoUsed(p.cargo);
 
-    for (const g of GOOD_IDS) {
+    // Limanın alıp sattığı mallar; ambarda olup burada alınmayanlar en altta soluk gösterilir
+    const traded = GOOD_IDS.filter((g) => isl.prices![g] !== undefined);
+    const foreign = GOOD_IDS.filter((g) => isl.prices![g] === undefined && p.cargo[g] > 0);
+    for (const g of traded) {
       const bp = buyPrice(isl, g, day, m)!;
       const sp = sellPrice(isl, g, day, m)!;
-      const base = isl.prices![g];
+      const base = isl.prices![g]!;
       const tr = el('tr', undefined, undefined, tb);
       const name = el('td', 'good', undefined, tr);
       const dot = el('i', 'good-dot', undefined, name);
@@ -170,6 +178,15 @@ export class PortMenu {
       }), 'btn small', sellTd);
       s1.disabled = sAll.disabled = p.cargo[g] <= 0;
     }
+    for (const g of foreign) {
+      const tr = el('tr', 'dim', undefined, tb);
+      const name = el('td', 'good', undefined, tr);
+      const dot = el('i', 'good-dot', undefined, name);
+      dot.style.background = GOODS[g].color;
+      el('span', undefined, GOODS[g].name, name);
+      el('td', 'num', String(p.cargo[g]), tr);
+      el('td', 'dim', 'Bu limanda alıcısı yok', tr).colSpan = 4;
+    }
     el('div', 'dim note-line', 'Fiyatlar her gün ±%20 dalgalanır. Bir malı çok satarsan burada fiyatı geçici olarak düşer.', this.body);
   }
 
@@ -201,7 +218,7 @@ export class PortMenu {
       } else if (check.reason === 'max') {
         el('span', 'dim', 'En üst seviye', td);
       } else {
-        el('span', 'dim', "Seviye 4-5 yalnızca Fırtına Burnu'nda", td);
+        el('span', 'dim', "Seviye 4-5 yalnızca İstanbul'da (Tersane-i Amire)", td);
       }
     }
   }
@@ -225,7 +242,7 @@ export class PortMenu {
     const eff = computeStats(p.shipId, p.upgrades);
     row(`${cur.name} (şu an)`, { ...cur, hp: eff.maxHp, maxSpeed: Math.round(eff.maxSpeed * 10) / 10, cargo: eff.cargo }, (td) => el('span', 'dim', 'Mevcut', td));
     for (const o of offers) {
-      row(SHIPS[o.id].name, SHIPS[o.id], (td) => {
+      row(`${SHIPS[o.id].name} · ${BRANCH_NAMES[SHIPS[o.id].branch]} ${SHIPS[o.id].tier}`, SHIPS[o.id], (td) => {
         if (o.reason === 'notLarger') {
           el('span', 'dim', 'Daha küçük', td);
           return;
@@ -245,11 +262,83 @@ export class PortMenu {
         b.disabled = !o.ok;
       });
     }
-    el('div', 'dim note-line', 'Büyük gemi: daha fazla can, top ve ambar; ama daha yavaş ve hantal. En büyüğü Amiral Gemisi.', this.body);
+    el('div', 'dim note-line', 'Kürekli gemiler hızlı ve çevik, kalabalık tayfayla borda ve akın için iyi; savaş gemileri dengeli; yük gemileri geniş ambarlı ama hantal. 5 kademe, aynı kademede kol değiştirebilirsin.', this.body);
   }
 
-  private renderTavern(): void {
-    el('div', 'tavern', 'Meyhane bugün kapalı.', this.body);
+  private renderTavern(isl: IslandDef, p: PlayerState, maxCrew: number): void {
+    const price = Math.round((isl.services.tavern ? RECRUIT_PRICE : RECRUIT_PRICE * 1.5) * memberDiscount(isl, p.group));
+    const box = el('div', 'repair', undefined, this.body);
+    el('div', '', `Tayfa: ${p.crew} / ${maxCrew}`, box);
+    el('div', 'dim', `Adam başı ${price} altın${isl.services.tavern ? '' : ' (meyhane yok, köyden adam: pahalı)'}. Az tayfayla toplar yavaş dolar, çok azla gemi de yavaşlar.`, box);
+    const room = maxCrew - p.crew;
+    const row = el('div', 'hud-row', undefined, box);
+    for (const n of [5, 20]) {
+      const b = button(`+${n} adam · ${fmt(n * price)}`, () => this.hire(p, n, maxCrew, price), 'btn small', row);
+      b.disabled = room <= 0 || p.gold < price;
+    }
+    const full = Math.min(room, Math.floor(p.gold / price));
+    const b = button(room <= 0 ? 'Kadro tam' : `Kadroyu doldur (${full}) · ${fmt(full * price)}`, () => this.hire(p, room, maxCrew, price), 'btn wide', box);
+    b.disabled = full <= 0;
+    const lv = namLevel(p.nam);
+    el('div', 'dim note-line', `Nam: seviye ${lv} · ${namTitle(lv)} (${Math.round(namProgress(p.nam) * 100)}%). ${merchantsFear(lv) ? 'Tüccarlar bayrağından korkuyor.' : `Seviye ${MERCHANT_FEAR_LEVEL}'e kadar tüccarlar senden korkmaz.`}`, this.body);
+    this.renderFactions(isl, p);
+    if (!isl.safeHarbor && this.api.canRaid(isl)) {
+      const rb = el('div', 'raid-box', undefined, this.body);
+      const o = portOwner(isl);
+      el('div', 'dim', `Kasabaya akın: tayfanın 2/3'ü karaya çıkar.${o ? ` ${ownerName(o)} ile aran çok bozulur, kale ateş açar.` : ''}`, rb);
+      button('Askerlerini gönder (akın)', () => this.api.raid(isl), 'btn small danger', rb);
+    }
+  }
+
+  /** Bu limanın korsan grubu (katılma/ayrılma) ve tüm taraflarla ilişkiler. */
+  private renderFactions(isl: IslandDef, p: PlayerState): void {
+    const box = el('div', 'factions', undefined, this.body);
+    const here = GROUP_IDS.find((g) => GROUPS[g].home === isl.id);
+    if (here) {
+      const gd = GROUPS[here];
+      el('div', '', `${gd.name}`, box);
+      el('div', 'dim', gd.desc, box);
+      if (p.group === here) {
+        el('div', 'good', 'Bu grubun üyesisin: yuvalarında adam %25 ucuz, yağmanın %10\'u gruba.', box);
+        button('Gruptan ayrıl', () => this.act(() => {
+          leaveGroup(p.rel, here);
+          p.group = null;
+          this.api.notify(`${gd.name} grubundan ayrıldın`, 'bad');
+        }), 'btn small', box);
+      } else {
+        const block = canJoin(here, p.nam, p.rel, p.group);
+        const why: Record<string, string> = {
+          notJoinable: 'Bu grup yabancı reis almaz.',
+          nam: `Katılmak için Nam seviyesi ${gd.joinNam} gerekli.`,
+          relation: 'Sana henüz güvenmiyorlar (ilişkini düzelt).',
+        };
+        if (block && block !== 'already') el('div', 'dim', why[block], box);
+        const b = button(`${gd.name} grubuna katıl`, () => this.act(() => {
+          joinGroup(p.rel, here, p.group);
+          p.group = here;
+          this.api.notify(`${gd.name} seni aralarına aldı!`, 'good');
+        }), 'btn wide', box);
+        b.disabled = block !== null;
+      }
+    }
+    const t = el('table', 'rel-table', undefined, box);
+    const row = (name: string, v: number, mine = false) => {
+      const tr = el('tr', mine ? 'mine' : '', undefined, t);
+      el('td', '', name, tr);
+      el('td', v >= 15 ? 'good' : v <= HOSTILE_AT ? 'bad' : 'dim', `${relationLabel(v)} (${v > 0 ? '+' : ''}${Math.round(v)})`, tr);
+    };
+    for (const s of STATE_IDS) row(STATES[s].name, p.rel[s]);
+    for (const g of GROUP_IDS) if (g !== 'karaBayrak' || p.group === g || isl.id === GROUPS[g].home) row(GROUPS[g].name + (GROUPS[g].aggressive ? ' ⚔' : ''), p.rel[g], p.group === g);
+  }
+
+  private hire(p: PlayerState, n: number, maxCrew: number, price: number): void {
+    this.act(() => {
+      const r = recruit(p, n, maxCrew, price);
+      if (r.hired > 0) {
+        this.api.spent('repair', r.cost);
+        this.api.notify(`${r.hired} adam gemiye katıldı: -${fmt(r.cost)} altın`, 'good');
+      }
+    });
   }
 
   private renderRepair(isl: IslandDef, p: PlayerState): void {

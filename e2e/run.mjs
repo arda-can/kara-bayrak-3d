@@ -37,6 +37,12 @@ scenario('yeni oyun ve temel kontroller', async ({ browser }) => {
   await startNewGame(page, { skipTutorial: false });
   check('oyun başladı, başlangıç altını 100', await ev(page, () => window.game.mode === 'playing' && window.game.ps.gold === 100));
   check('öğretici 1. adımda ("Yelkeni aç")', await ev(page, () => document.querySelector('.tutorial-title')?.textContent === 'Yelkeni aç'));
+  // Rüzgâr arkadan essin (doğma yönü artık kıyıya göre değişiyor)
+  await ev(page, () => {
+    const w = window.game.wind;
+    w.dir = w.target = window.game.player.kin.heading;
+    w.timer = 999;
+  });
   // Basışlar kare başına bir kez okunur: ilk basışın işlendiğini bekleyip ikincisini gönder
   await page.keyboard.press('KeyW');
   await page.waitForFunction(() => window.game.player.kin.sail >= 1, { timeout: 5000 });
@@ -50,7 +56,8 @@ scenario('yeni oyun ve temel kontroller', async ({ browser }) => {
   await waitSim(page, 1);
   await page.keyboard.up('KeyA');
   const h1 = await ev(page, () => window.game.player.kin.heading);
-  check('A iskeleye çevirir', h1 > h0 + 0.3, `${h0.toFixed(2)} → ${h1.toFixed(2)}`);
+  const turned = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)); // ±π sarmasına dayanıklı
+  check('A iskeleye çevirir', turned > 0.3, `${h0.toFixed(2)} → ${h1.toFixed(2)}`);
   await waitSim(page, 0.5);
   const cam = await ev(page, () => ({ yaw: window.game.cam.yaw, ship: window.game.player.kin.heading }));
   check('kamera geminin yönünü izler', Math.abs(Math.atan2(Math.sin(cam.yaw - cam.ship), Math.cos(cam.yaw - cam.ship))) < 0.6);
@@ -86,7 +93,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await startNewGame(page);
   await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.ps.gold = 5000;
     g.ps.hp = 40;
     g.player.hp = 40;
@@ -99,7 +106,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await sleep(500);
   check('menü açıkken zaman akmaz', (await ev(page, () => window.game.timeSec)) === t1);
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
-  check('sekmeler: Pazar, Tersane, Gemiler, Onarım (Meyhane henüz yok)', tabs === 'Pazar,Tersane,Gemiler,Onarım', tabs);
+  check('sekmeler: Pazar, Tersane, Gemiler, Meyhane, Onarım', tabs === 'Pazar,Tersane,Gemiler,Meyhane,Onarım', tabs);
   check('oyuncu metninde "Faz"/"ilerideki sürüm" yok', await ev(page, () => !/Faz \d|ilerideki sürüm/.test(document.querySelector('.port-panel').textContent)));
 
   await clickText(page, '.port-body .btn', 'Al 5');
@@ -121,6 +128,13 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   const after = await ev(page, () => ({ hp: window.game.ps.hp, max: window.game.player.maxHp }));
   check('onarım canı doldurur', after.hp > before && after.hp === after.max, `${before} → ${after.hp}/${after.max}`);
 
+  // Meyhane: ölen tayfanın yerine adam al
+  await ev(page, () => { const g = window.game; g.ps.crew = 3; g.ps.gold = Math.max(g.ps.gold, 500); });
+  await clickText(page, '.tab', 'Meyhane');
+  await ev(page, () => [...document.querySelectorAll('.port-body .btn')].find((b) => b.textContent.startsWith('Kadroyu')).click());
+  const crew = await ev(page, () => ({ crew: window.game.ps.crew, pl: window.game.player.crew, max: window.game.player.maxCrew }));
+  check('meyhanede kadro doldurulur', crew.crew === crew.max && crew.pl === crew.max, JSON.stringify(crew));
+
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.game.mode === 'playing');
   check('ESC limandan çıkarır', true);
@@ -128,7 +142,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await page.close();
 });
 
-scenario('gemi satın alma: şalupadan Amiral Gemisi\'ne', async ({ browser }) => {
+scenario('gemi satın alma: şalupadan Büyük Kalyon\'a', async ({ browser }) => {
   const { page, problems } = await newPage(browser);
   await openFresh(page);
   await startNewGame(page);
@@ -143,40 +157,40 @@ scenario('gemi satın alma: şalupadan Amiral Gemisi\'ne', async ({ browser }) =
     await page.waitForFunction(() => window.game.mode === 'port', { timeout: 10000 });
   };
   // 1) Kızıl Liman: gerçek geliştirmelerle Brigantin al, geliştirmeler sıfırlanmalı
-  await goPort('kizilLiman');
+  await goPort('cezayir');
   await ev(page, () => { const g = window.game; g.ps.upgrades.hull = 3; g.ps.upgrades.sails = 2; });
   await clickText(page, '.tab', 'Gemiler');
-  await ev(page, () => [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent === 'Brigantin').querySelector('button').click());
+  await ev(page, () => [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent.startsWith('Brigantin ·')).querySelector('button').click());
   const br = await ev(page, () => ({ ship: window.game.ps.shipId, up: Object.values(window.game.ps.upgrades).reduce((a, b) => a + b, 0), hp: window.game.player.hp, max: window.game.player.maxHp }));
   check('Brigantin alındı, gerçek geliştirmeler sıfırlandı, tam can', br.ship === 'brigantine' && br.up === 0 && br.hp === br.max, JSON.stringify(br));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.game.mode === 'playing');
   // 2) Fırtına Burnu: kalan gemiler
-  await goPort('firtinaBurnu');
+  await goPort('istanbul');
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
   check('Fırtına Burnu: Gemiler sekmesi var', tabs.includes('Gemiler'), tabs);
   await clickText(page, '.tab', 'Gemiler');
   let prevLen = await ev(page, () => window.game.player.length);
   // Gerçek sıfırlama sınaması: önce geliştirme al, sonra gemi değiştir
-  const names = ['Fırkateyn', 'Kalyon', 'Hat Gemisi', 'Amiral Gemisi'];
+  const names = ['Fırkateyn', 'Kalyon', 'Baştarda', 'Büyük Kalyon'];
   for (const name of names) {
-    if (name === 'Hat Gemisi') {
-      // Kalyon'da ambar geliştirmesi 4 ve 240 yükle Hat Gemisi (taban 230) alınamaz
-      await ev(page, () => { const g = window.game; g.ps.upgrades.cargo = 4; g.ps.cargo.rum = 240; });
+    if (name === 'Baştarda') {
+      // Kalyon'da ambar geliştirmesi 4 ve 150 yükle Baştarda (taban 110) alınamaz
+      await ev(page, () => { const g = window.game; g.ps.upgrades.cargo = 4; g.ps.cargo.wine = 150; });
       await clickText(page, '.tab', 'Gemiler');
       const blocked = await ev(page, () => {
-        const row = [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent === 'Hat Gemisi');
+        const row = [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent.startsWith('Baştarda ·'));
         return { btn: !!row.querySelector('button'), text: row.textContent };
       });
-      check('yük sığmıyorsa Hat Gemisi alınamaz (düğme yok, neden yazılı)', !blocked.btn && blocked.text.includes('Ambar sığmıyor'), blocked.text.slice(-60));
+      check('yük sığmıyorsa Baştarda alınamaz (düğme yok, neden yazılı)', !blocked.btn && blocked.text.includes('Ambar sığmıyor'), blocked.text.slice(-60));
       const cur = await ev(page, () => [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent.includes('şu an')).textContent);
-      check('"şu an" satırı geliştirmeli ambarı gösterir (240)', cur.includes('240'), cur);
-      await ev(page, () => { window.game.ps.cargo.rum = 100; });
+      check('"şu an" satırı geliştirmeli ambarı gösterir (256)', cur.includes('256'), cur);
+      await ev(page, () => { window.game.ps.cargo.wine = 60; });
       await clickText(page, '.tab', 'Gemiler');
     }
     await ev(page, () => { const g = window.game; g.ps.upgrades.hull = g.ps.upgrades.hull || 1; });
     await ev(page, (name) => {
-      const row = [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent === name);
+      const row = [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent.startsWith(name + ' ·'));
       row.querySelector('button').click();
     }, name);
     const s = await ev(page, () => ({ ship: window.game.ps.shipId, len: window.game.player.length, cannons: window.game.player.cannonsPerSide, hp: window.game.player.hp, max: window.game.player.maxHp }));
@@ -189,7 +203,7 @@ scenario('gemi satın alma: şalupadan Amiral Gemisi\'ne', async ({ browser }) =
     await clickText(page, '.tab', 'Gemiler');
   }
   const f = await ev(page, () => ({ ship: window.game.ps.shipId, cannons: window.game.player.cannonsPerSide, upgrades: Object.values(window.game.ps.upgrades).reduce((a, b) => a + b, 0) }));
-  check('en büyük gemi: Amiral Gemisi, 30 top/borda, geliştirmeler sıfır', f.ship === 'flagship' && f.cannons === 30 && f.upgrades === 0, JSON.stringify(f));
+  check('en büyük gemi: Büyük Kalyon, 30 top/borda, geliştirmeler sıfır', f.ship === 'flagship' && f.cannons === 30 && f.upgrades === 0, JSON.stringify(f));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.game.mode === 'playing');
   await ev(page, () => { window.game.player.kin.sail = 2; });
@@ -212,22 +226,22 @@ scenario('ölüm: ceza ve yeniden doğma', async ({ browser }) => {
   await ev(page, () => {
     const g = window.game;
     g.ps.gold = 1000;
-    g.ps.cargo.rum = 5;
-    g.ps.lastPort = 'kizilLiman';
+    g.ps.cargo.wine = 5;
+    g.ps.lastPort = 'cezayir';
     g.player.teleport(900, 900, 1);
     g.player.hp = 0;
     g.die();
   });
   check('batarken mod "dead"', (await ev(page, () => window.game.mode)) === 'dead');
   const saved = await ev(page, () => JSON.parse(localStorage.getItem('karaBayrak.save')));
-  check('ceza kayda hemen işlenir (sayfa yenileyerek kaçılamaz)', saved.player.gold === 700 && saved.player.cargo.rum === 0, `altın ${saved.player.gold}`);
+  check('ceza kayda hemen işlenir (sayfa yenileyerek kaçılamaz)', saved.player.gold === 700 && saved.player.cargo.wine === 0, `altın ${saved.player.gold}`);
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   const re = await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
-    return { gold: g.ps.gold, rum: g.ps.cargo.rum, hp: g.player.hp, max: g.player.maxHp, d: Math.hypot(g.player.kin.x - isl.x, g.player.kin.z - isl.z), r: isl.radius, deaths: g.ps.stats.deaths };
+    const isl = g.islands.find((i) => i.id === 'cezayir');
+    return { gold: g.ps.gold, wine: g.ps.cargo.wine, hp: g.player.hp, max: g.player.maxHp, d: Math.hypot(g.player.kin.x - isl.x, g.player.kin.z - isl.z), r: isl.radius, deaths: g.ps.stats.deaths };
   });
-  check('altının %30u gitti, yük sıfır', re.gold === 700 && re.rum === 0, `altın ${re.gold}`);
+  check('altının %30u gitti, yük sıfır', re.gold === 700 && re.wine === 0, `altın ${re.gold}`);
   check('yarı canla yeniden doğdu', re.hp === Math.ceil(re.max / 2), `${re.hp}/${re.max}`);
   check('son limanda doğdu', re.d < re.r + 120, `uzaklık ${re.d.toFixed(0)}`);
   check('ölüm sayacı arttı', re.deaths === 1);
@@ -244,7 +258,7 @@ scenario('kayıt ve yükleme', async ({ browser }) => {
     g.ps.gold = 4321;
     g.ps.upgrades.sails = 2;
     g.ps.cargo.silk = 3;
-    g.player.teleport(700, 600, 1.2);
+    g.player.teleport(2000, 1800, 1.2); // Sicilya'nın güneyi, açık deniz
     g.save();
   });
   await page.reload({ waitUntil: 'load' });
@@ -256,7 +270,7 @@ scenario('kayıt ve yükleme', async ({ browser }) => {
     const g = window.game;
     return { gold: g.ps.gold, sails: g.ps.upgrades.sails, silk: g.ps.cargo.silk, x: Math.round(g.player.kin.x), z: Math.round(g.player.kin.z), speed: g.player.maxSpeed ?? g.player.handling.maxSpeed };
   });
-  check('altın, geliştirme, yük ve konum geri yüklendi', ld.gold === 4321 && ld.sails === 2 && ld.silk === 3 && ld.x === 700 && ld.z === 600, JSON.stringify(ld));
+  check('altın, geliştirme, yük ve konum geri yüklendi', ld.gold === 4321 && ld.sails === 2 && ld.silk === 3 && ld.x === 2000 && ld.z === 1800, JSON.stringify(ld));
   check('geliştirme gemiye yansıdı (hız > taban)', ld.speed > 42, `hız ${ld.speed.toFixed(1)}`);
   // Bozuk kayıt oyunu çökertmez. Önce menüye dön (yenilerken oyun kendini kaydeder), sonra kaydı boz.
   await page.reload({ waitUntil: 'load' });
@@ -311,7 +325,7 @@ scenario('sekme değişince duraklama (devamı oyuncu başlatır)', async ({ bro
   // Liman menüsündeyken (zaten durmuş) duraklama modunu bozmaz
   await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.portLock = null;
     g.player.teleport(isl.x + 18, isl.z + isl.radius + 40, 0);
   });
@@ -434,13 +448,13 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
   const b1 = await ev(page, () => {
     const g = window.game;
     g.ps.gold = 1000;
-    g.ps.lastPort = 'kizilLiman';
+    g.ps.lastPort = 'cezayir';
     g.player.teleport(2000, 2000, 0);
     g.player.hp = 1;
     g.ps.hp = 1;
     const k = g.player.kin;
     for (let i = 0; i < 2; i++) {
-      g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
+      g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, ammo: 'ball', fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
     }
     g.combat.stepBalls(1 / 60, true);
     return { gold: g.ps.gold, deaths: g.ps.stats.deaths, mode: g.mode };
@@ -448,20 +462,20 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
   check('iki eşzamanlı ölümcül isabet: tek ceza (700 altın, 1 ölüm)', b1.gold === 700 && b1.deaths === 1 && b1.mode === 'dead', JSON.stringify(b1));
   // B3: batarken sayfa kapanışı doğma konumunu ezmez
   await ev(page, () => window.dispatchEvent(new Event('beforeunload')));
-  const sv = await ev(page, () => JSON.parse(localStorage.getItem('karaBayrak.save')).pos);
-  check('batışta kapanış kaydı son liman konumunu yazar', Math.abs(sv.x - 18) < 1 && Math.abs(sv.z - 182) < 40, JSON.stringify(sv));
+  const sv = await ev(page, () => ({ ...JSON.parse(localStorage.getItem('karaBayrak.save')).pos, want: window.game.portSpawn('cezayir') }));
+  check('batışta kapanış kaydı son liman konumunu yazar', Math.hypot(sv.x - sv.want.x, sv.z - sv.want.z) < 40, JSON.stringify(sv));
   await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 40000 });
   // B2: ölümle aynı adımda liman bölgesindeyse liman açılmaz
   const b2 = await ev(page, () => {
     const g = window.game;
-    const isl = g.islands.find((i) => i.id === 'kizilLiman');
+    const isl = g.islands.find((i) => i.id === 'cezayir');
     g.portLock = null;
     g.player.teleport(isl.x + 18, isl.z + isl.radius + 40, 0);
     g.player.kin.speed = 0;
     g.player.hp = 1;
     g.ps.hp = 1;
     const k = g.player.kin;
-    g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
+    g.balls.push({ x: k.x, y: 3, z: k.z, px: k.x, py: 3, pz: k.z, vx: 0, vy: 0, vz: 0, damage: 50, ammo: 'ball', fromPlayer: false, fired: true, delay: 0, dead: false, trailT: 1, savePrev() {}, syncView() {}, mesh: new (g.scene.constructor)() });
     g.step(1 / 60);
     return { mode: g.mode, portOpen: g.portMenu.isOpen };
   });
@@ -554,6 +568,129 @@ scenario('oynanış kaydı: kapalıyken çalışmaz, açıkken sonuçları deği
   await ev(on.page, () => [...document.querySelectorAll('.setting.choice')].find((r) => r.textContent.includes('Oynanış kaydı')).querySelectorAll('.btn')[0].click());
   check('kapatınca ayar anahtarı silinir', await ev(on.page, () => localStorage.getItem('karaBayrak.telemetry.enabled') === null && !window.game.telemetry.enabled));
   await on.page.close();
+});
+
+scenario('mühimmat ve barut', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { window.game.ps.cargo.powder = 1; });
+  await page.keyboard.press('KeyR');
+  await page.waitForFunction(() => window.game.ps.ammo === 'chain', { timeout: 5000 });
+  check('R mühimmatı değiştirir (zincirli gülle)', true);
+  check('HUD mühimmatı gösterir', await ev(page, () => /Zincir/.test(document.querySelector('.crew-row .ammo')?.textContent ?? '')));
+  await ev(page, () => window.game.combat.fire(window.game.player, 'port', 0, true));
+  const a = await ev(page, () => ({ powder: window.game.ps.cargo.powder, chain: window.game.balls.filter((b) => b.ammo === 'chain').length }));
+  check('zincirli salvo barut harcar', a.powder === 0 && a.chain > 0, JSON.stringify(a));
+  await ev(page, () => { const p = window.game.player; p.reload.starboard = 0; window.game.combat.fire(p, 'starboard', 0, true); });
+  check('barut bitince gülleye geçer', await ev(page, () => window.game.ps.ammo === 'ball'));
+  check('nam satırı görünür', await ev(page, () => /Nam 1/.test(document.querySelector('.hud .stars')?.textContent ?? '')));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('taraflar ve korsan grupları', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { for (let i = 0; i < 6; i++) window.game.spawner.spawnRandomEnemy(300, 1500); });
+  const owners = await ev(page, () => window.game.enemies.map((e) => ({ o: e.owner, n: e.name })));
+  check('doğan gemilerin sahibi ve adı var', owners.length > 0 && owners.every((x) => x.o && x.n), JSON.stringify(owners.slice(0, 4)));
+  // Bir Venedik gemisine ateş: ilişki düşer
+  const r = await ev(page, () => {
+    const g = window.game;
+    const e = g.enemies[0];
+    g.spawner.assignOwner(e, 'merchant', 'venice');
+    const v0 = g.ps.rel.venice;
+    g.deed(e, 'attack');
+    return { v0, v1: g.ps.rel.venice, o: g.ps.rel.ottoman };
+  });
+  check('Venedik gemisine saldırı ilişkiyi düşürür', r.v1 < r.v0, JSON.stringify(r));
+  // Cezayir meyhanesinde gruba katıl
+  await ev(page, () => { const g = window.game; g.ps.nam = 5000; g.port.open(g.islands.find((i) => i.id === 'cezayir')); });
+  await page.waitForFunction(() => window.game.mode === 'port');
+  await clickText(page, '.tab', 'Meyhane');
+  check('taraflar tablosu görünür', await ev(page, () => document.querySelectorAll('.rel-table tr').length >= 15));
+  await clickText(page, '.port-body .btn', 'Cezayir Reisleri grubuna katıl');
+  check('Cezayir Reislerine katılınır', await ev(page, () => window.game.ps.group === 'cezayirReis'));
+  await page.keyboard.press('Escape');
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('kale bombardımanı ve akın', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  // Papalık ile kan davası: Ostia limanı kapalı, kale ateş eder
+  await ev(page, () => {
+    const g = window.game;
+    g.ps.rel.papal = -80;
+    const sp = g.portSpawn('ostia');
+    g.player.teleport(sp.x, sp.z, sp.heading);
+    g.land.update(sp.x, sp.z, true);
+    g.towns.update(sp.x, sp.z, true);
+    g.port.portLock = null;
+    g.god = true;
+  });
+  await waitSim(page, 4);
+  const fort = await ev(page, () => {
+    const g = window.game;
+    return { balls: g.coast.salvos, hint: document.querySelector('.hint')?.textContent, mode: g.mode };
+  });
+  check('düşman kale ateş açar', fort.balls > 0, JSON.stringify(fort));
+  check('kapalı limana girilmez, akın önerilir', fort.mode === 'playing' && /Askerlerini gönder/.test(fort.hint ?? ''), fort.hint);
+  // Bombardıman: kaleye gülle yağdır
+  const sil = await ev(page, () => {
+    const g = window.game;
+    const f = g.coast.forts.find((x) => x.isl.id === 'ostia');
+    for (let i = 0; i < 200 && f.hp > 0; i++) g.coast.ballHitLand(f.x, f.z, 10);
+    return { hp: f.hp, silenced: g.coast.isSilenced(f), nam: g.ps.nam };
+  });
+  check('bombardıman kaleyi susturur', sil.silenced && sil.nam > 0, JSON.stringify(sil));
+  const before = await ev(page, () => ({ gold: window.game.ps.gold, crew: window.game.player.crew }));
+  await page.keyboard.press('KeyF');
+  await page.waitForFunction(() => window.game.coast.raid !== null, { timeout: 5000 });
+  const during = await ev(page, () => window.game.player.crew);
+  check('askerler karaya çıkar (gemide tayfa azalır)', during < before.crew, `${before.crew} → ${during}`);
+  await page.waitForFunction(() => window.game.coast.raid === null, { timeout: 30000 });
+  const after = await ev(page, () => ({ gold: window.game.ps.gold, crew: window.game.player.crew, raided: window.game.ps.raids.raided.ostia }));
+  check('akın biter, askerler döner ve kasaba yağmalandı sayılır', after.crew > during && after.raided !== undefined, JSON.stringify({ before, after }));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('haritadan seyir', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  const t0 = await ev(page, () => { const g = window.game; g.ps.discovered.push('istanbul'); g.ps.gold = 5000; return g.timeSec; });
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => window.game.mode === 'map');
+  const started = await ev(page, () => window.game.bigMap.onPick('istanbul'));
+  check('haritada limana dokununca seyir başlar', started && (await ev(page, () => window.game.mode)) === 'voyage');
+  await sleep(1500);
+  await page.screenshot({ path: 'e2e/out/voyage.png' });
+  check('seyir ekranı görünür', await ev(page, () => !document.querySelector('.voyage').hidden && /İstanbul/.test(document.querySelector('.voyage h2').textContent)));
+  await page.waitForFunction(() => window.game.mode !== 'voyage', { timeout: 20000 });
+  const r = await ev(page, () => {
+    const g = window.game;
+    const i = g.islands.find((x) => x.id === 'istanbul');
+    return { mode: g.mode, dt: g.timeSec, gold: g.ps.gold, d: Math.hypot(g.player.kin.x - i.x, g.player.kin.z - i.z), enemies: g.enemies.length };
+  });
+  check('zaman aktı ve kumanya ödendi', r.dt - t0 > 60 && r.gold < 5000, JSON.stringify(r));
+  check('İstanbul\'a varıldı ya da yolda karşılaşma oldu', r.d < 250 || r.enemies > 0, JSON.stringify(r));
+  const near = await ev(page, () => {
+    const g = window.game;
+    if (g.mode === 'port') g.portMenu.close();
+    const k = g.player.kin;
+    const i = [...g.islands].sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))[0];
+    g.ps.discovered.push(i.id);
+    return g.voyage.blocker(i);
+  });
+  check('çok yakın limana seyir yok', typeof near === 'string', String(near));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
 });
 
 // ------------------------------------------------------------------ çalıştırıcı

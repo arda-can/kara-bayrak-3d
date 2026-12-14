@@ -23,10 +23,10 @@ async function runSeed(browser, seed) {
     async (minutes) => {
       const g = window.game;
       const dt = 1 / 60;
-      const kizil = g.islands.find((i) => i.id === 'kizilLiman');
-      const price = (good) => (kizil.prices[good] ?? 0) * 0.85;
+      const kizil = g.islands.find((i) => i.id === 'cezayir');
+      const price = (good) => (kizil.prices[good] ?? 10) * 0.85;
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-      const goods = ['rum', 'sugar', 'spice', 'silk', 'powder'];
+      const goods = Object.keys(g.ps.cargo);
       const cargoValue = () => goods.reduce((s, k) => s + g.ps.cargo[k] * price(k), 0);
 
       const raids = [];
@@ -49,7 +49,7 @@ async function runSeed(browser, seed) {
       const pickTarget = () => {
         const k = g.player.kin;
         let best = null;
-        let bd = 1600;
+        let bd = 2400;
         for (const e of g.enemies) {
           if (e.faction !== 'merchant' || e.sinking || e.ai === 'released' || e.ai === 'surrendered' && e.plundered) continue;
           if (e.def.damage > 0 && tier() === 'weak') continue; // şalupa silahlı kalyona saldırmaz (simülatörle aynı kural)
@@ -91,8 +91,10 @@ async function runSeed(browser, seed) {
 
         if (!target) {
           // Dolaş: ticaret rotası üstünde adadan adaya
-          if (g.timeSec - wpAt > 150) { wpIdx = (wpIdx + 1) % g.islands.length; wpAt = g.timeSec; }
-          const w = g.islands[wpIdx];
+          // Yakındaki limanlar arasında dolaş (kara üstünden geçen uzak rotalar yok)
+          const nearIsl = [...g.islands].sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z)).slice(1, 5);
+          if (g.timeSec - wpAt > 150) { wpIdx = (wpIdx + 1) % nearIsl.length; wpAt = g.timeSec; }
+          const w = nearIsl[wpIdx % nearIsl.length];
           steer(Math.atan2(w.x - k.x, w.z - k.z));
           k.sail = 2;
         } else {
@@ -124,9 +126,11 @@ async function runSeed(browser, seed) {
           } else {
             // Bordayı hedefe çevir: hedef iskele (sol) tarafta kalsın
             const aimSide = wrap(brg - k.heading) >= 0 ? 1 : -1; // +: hedef solda
-            steer(d > 130 ? brg : brg - aimSide * (Math.PI / 2));
+            // Toplar doluyken bordayı çevir, dolarken kovala
+            const ready = pl.reload.port <= 0 || pl.reload.starboard <= 0;
+            steer(d > 160 || !ready ? brg : brg - aimSide * (Math.PI / 2));
             k.sail = d > 110 || target.ai === 'flee' ? 2 : 1;
-            if (d < 210) {
+            if (d < 245) {
               for (const side of ['port', 'starboard']) {
                 if (pl.reload[side] > 0) continue;
                 const beam = k.heading + (side === 'port' ? Math.PI / 2 : -Math.PI / 2);
@@ -143,7 +147,7 @@ async function runSeed(browser, seed) {
             }
           }
         }
-        if (process_trace && i % 600 === 0 && target) trace.push([Math.round(g.timeSec), target.ai, Math.round(Math.hypot(target.kin.x - k.x, target.kin.z - k.z)), Math.round(target.hp), Math.round(k.speed)]);
+        if (process_trace && i % 600 === 0 && target) trace.push([Math.round(g.timeSec), target.ai, Math.round(Math.hypot(target.kin.x - k.x, target.kin.z - k.z)), Math.round(target.hp), Math.round(k.speed), Math.round(target.kin.speed), Math.round(target.handling.maxSpeed), target.def.id, Math.round(pl.handling.maxSpeed)]);
         g.step(dt);
         if (i % 600 === 599) await new Promise((r) => setTimeout(r)); // tarayıcıyı dondurma
       }

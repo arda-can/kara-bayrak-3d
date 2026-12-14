@@ -1,3 +1,4 @@
+import { GOODS } from '../data/goods';
 /**
  * Ekonomi simülatörü (Three.js'ten bağımsız). Gerçek mantık modüllerini (pazar, ganimet, tersane,
  * ölüm cezası) kullanır; ölçülmemiş savaş/ölüm/arama süreleri `Assumptions` ile aralık olarak verilir.
@@ -100,7 +101,7 @@ export interface SimResult {
   tierRates: Partial<Record<ShipId, { goldPerMin: number; minutes: number }>>;
 }
 
-const KIZIL = ISLAND_BY_ID.kizilLiman;
+const KIZIL = ISLAND_BY_ID.cezayir;
 const marketIslands = (): IslandDef[] => activeIslands().filter((i) => i.services.market && i.prices);
 
 export function simulate(opts: SimOptions): SimResult {
@@ -135,7 +136,11 @@ export function simulate(opts: SimOptions): SimResult {
     let total = 0;
     for (const g of GOOD_IDS) {
       const n = player.cargo[g];
-      if (n > 0) total += sellGoods(player, market, isl, g, n, day()).total;
+      if (n <= 0) continue;
+      // Bu limanda alınmayan malı (yaklaşık) en yakın alıcıya sat
+      const buyer = isl.prices?.[g] !== undefined ? isl
+        : islands.filter((i) => i.prices![g] !== undefined).sort((x, y) => dist(isl.x, isl.z, x.x, x.z) - dist(isl.x, isl.z, y.x, y.z))[0];
+      if (buyer) total += sellGoods(player, market, buyer, g, n, day()).total;
     }
     res.income += total;
     return total;
@@ -165,7 +170,7 @@ export function simulate(opts: SimOptions): SimResult {
     }
     while (queue.length > 0) {
       const id = queue[0];
-      const seller = (['kizilLiman', 'firtinaBurnu'] as const).map((k) => ISLAND_BY_ID[k]).find((i) => i.services.shipSales?.includes(id));
+      const seller = (['cezayir', 'istanbul'] as const).map((k) => ISLAND_BY_ID[k]).find((i) => i.services.shipSales?.includes(id));
       if (!seller) { queue.shift(); continue; }
       const offer = shipOffers(player, seller).find((o) => o.id === id);
       if (!offer || !offer.ok) break;
@@ -328,9 +333,9 @@ export function expectedRaid(shipId: ShipId, a: Assumptions): { cycleSec: number
     const w = d.spawnWeight / wsum;
     fight += w * fightOf(d);
     inc += w * incomingOf(d);
-    const prices = ISLAND_BY_ID.kizilLiman.prices!;
+    const prices = ISLAND_BY_ID.cezayir.prices!;
     let v = (d.loot.gold[0] + d.loot.gold[1]) / 2;
-    for (const e of d.loot.goods) v += e.chance * ((e.min + e.max) / 2) * prices[e.good] * CONFIG.economy.sellSpread;
+    for (const e of d.loot.goods) v += e.chance * ((e.min + e.max) / 2) * (prices[e.good] ?? GOODS[e.good].basePrice) * CONFIG.economy.sellSpread;
     loot += w * v;
   }
   const cycleSec = a.findSec + fight + 6;

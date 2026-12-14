@@ -868,3 +868,393 @@ body {
   background: linear-gradient(#c8372d, #8b1e1e);
   border-color: #fff3b0;
 }
+
+/* ------------------------------------------------------------ dokunmatik */
+
+.touch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  touch-action: none;
+}
+
+.touch-btn {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 16, 10, 0.55);
+  border: 2px solid rgba(255, 210, 63, 0.55);
+  border-radius: 50%;
+  color: #fff;
+  font-weight: bold;
+  text-shadow: 0 1px 2px #000;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.touch-btn.down {
+  transform: scale(0.94);
+  background: rgba(255, 210, 63, 0.35);
+}
+
+.touch-btn.small {
+  width: 48px;
+  height: 48px;
+  font-size: 26px;
+}
+
+.touch-btn.tiny {
+  min-width: 48px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+
+.touch-left {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.touch-sail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.touch-cap {
+  font-size: 12px;
+  opacity: 0.85;
+  text-shadow: 0 1px 2px #000;
+}
+
+.touch-steer {
+  pointer-events: auto;
+  touch-action: none;
+  position: relative;
+  width: 200px;
+  height: 64px;
+  border-radius: 32px;
+  background: rgba(24, 16, 10, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+
+.touch-steer-l,
+.touch-steer-r {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.5;
+  font-size: 16px;
+}
+
+.touch-steer-l {
+  left: 14px;
+}
+
+.touch-steer-r {
+  right: 14px;
+}
+
+.touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #8a6a44, #4a3220);
+  border: 2px solid var(--gold);
+  pointer-events: none;
+}
+
+.touch-right {
+  position: absolute;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 84px 84px;
+  grid-template-areas:
+    'ammo action'
+    'port star';
+  gap: 12px;
+  align-items: end;
+  justify-items: center;
+}
+
+.touch-btn.fire {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  font-size: 14px;
+}
+
+.touch-btn.fire:nth-of-type(2) {
+  grid-area: port;
+}
+
+.touch-btn.fire:nth-of-type(3) {
+  grid-area: star;
+}
+
+.touch-btn.fire.ready {
+  border-color: #ffb347;
+  background: rgba(232, 89, 12, 0.45);
+}
+
+.touch-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(#ffd23f var(--p, 0deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%);
+  mask: radial-gradient(circle, transparent 60%, #000 61%);
+  opacity: 0.8;
+}
+
+.touch-label {
+  position: relative;
+}
+
+.touch-btn.ammo {
+  grid-area: ammo;
+  width: 64px;
+  height: 64px;
+  font-size: 12px;
+}
+
+.touch-btn.action {
+  grid-area: action;
+  width: 84px;
+  height: 64px;
+  border-radius: 32px;
+  font-size: 14px;
+  background: rgba(179, 38, 30, 0.75);
+  border-color: var(--gold);
+  animation: touch-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes touch-pulse {
+  50% {
+    box-shadow: 0 0 18px rgba(255, 210, 63, 0.8);
+  }
+}
+
+.touch-top {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+
+/* Dokunmatikte klavye öğeleri gizli, HUD sıkışık */
+body.is-touch .hide-touch,
+body.is-touch .hud-bottom .reload,
+body.is-touch .minimap-key {
+  display: none !important;
+}
+
+body.is-touch .hud-bottom {
+  bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+body.is-touch .hint {
+  bottom: auto;
+  top: 64px;
+}
+
+body.is-touch .notes {
+  top: 58px;
+}
+
+/* Telefon (alçak yatay ekran) */
+@media (max-height: 520px) {
+  .hud-tl {
+    transform: scale(0.78);
+    transform-origin: top left;
+  }
+
+  .minimap {
+    transform: scale(0.7);
+    transform-origin: top right;
+  }
+
+  .compass {
+    width: 60px;
+    height: 60px;
+  }
+
+  .note {
+    font-size: 13px;
+    padding: 5px 12px;
+  }
+
+  .overlay {
+    align-items: stretch;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .port-panel {
+    width: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .port-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .parchment h2 {
+    font-size: 20px;
+  }
+
+  .menu-panel {
+    width: min(420px, 92vw);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 14px 18px;
+    gap: 8px;
+    margin: auto;
+  }
+
+  .title {
+    font-size: 32px;
+  }
+
+  .btn.big {
+    padding: 10px 16px;
+    font-size: 16px;
+  }
+
+  .bigmap .parchment {
+    margin: auto;
+    padding: 8px 12px;
+  }
+}
+
+body.is-touch .btn.small {
+  min-height: 36px;
+  min-width: 40px;
+  padding: 6px 10px;
+}
+
+body.is-touch .tab {
+  min-height: 40px;
+}
+
+/* Dikey telefon: yan çevir uyarısı */
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #0b2238;
+    color: #fff3d0;
+    font-family: Georgia, serif;
+    font-size: 20px;
+    text-align: center;
+    padding: 24px;
+  }
+
+  .rotate-hint .phone {
+    width: 46px;
+    height: 80px;
+    border: 4px solid #fff3d0;
+    border-radius: 9px;
+    animation: rotate-phone 2s ease-in-out infinite;
+  }
+}
+
+@keyframes rotate-phone {
+  40%,
+  70% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (max-height: 520px) {
+  .tutorial {
+    top: 86px;
+    transform: scale(0.85);
+    transform-origin: top left;
+  }
+}
+
+body.is-touch,
+body.is-touch #game canvas {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+/* Telefonda öğretici üst ortada, bildirimler alt ortada, ipucu ortada */
+@media (max-height: 520px) {
+  body.is-touch .tutorial {
+    top: calc(58px + env(safe-area-inset-top));
+    left: 50%;
+    width: 400px;
+    transform: translateX(-50%) scale(0.8);
+    transform-origin: top center;
+  }
+
+  body.is-touch .notes {
+    top: auto;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    flex-direction: column-reverse;
+  }
+
+  body.is-touch .hint {
+    top: 46%;
+  }
+}
+
+/* Tayfa, mühimmat, nam */
+.crew-row { justify-content: space-between; gap: 10px; font-size: 13px; }
+.crew-row .low { color: #ff9b7a; }
+.crew-row .ammo { font-size: 12px; }
+.hud .stars { font-size: 12px; color: #e8c872; letter-spacing: 0.02em; }
+
+/* Taraflar */
+.factions { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.rel-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.rel-table td { padding: 2px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.rel-table td:last-child { text-align: right; }
+.rel-table tr.mine td:first-child { color: #e8c872; }
+.rel-table .good { color: #8fd18f; }
+.rel-table .bad { color: #ff9b7a; }
+.raid-box { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.btn.danger { background: #7a2318; border-color: #b0402e; }
+
+/* Seyir geçişi */
+.overlay.voyage { background: radial-gradient(ellipse at center, rgba(8, 20, 34, 0.55), rgba(4, 10, 18, 0.88)); }
+.voyage-panel { width: min(560px, 92vw); display: flex; flex-direction: column; gap: 12px; }
+.voyage-track { position: relative; height: 14px; border-radius: 7px; background: rgba(60, 40, 20, 0.25); margin: 18px 10px 8px; }
+.voyage-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 7px; background: linear-gradient(90deg, #3d6e8f, #5fa0c4); }
+.voyage-ship { position: absolute; top: -22px; left: 0; transform: translateX(-50%); font-size: 26px; }
+.voyage-event { min-height: 1.4em; text-align: center; font-weight: 600; }
+.voyage-event.good { color: #2e6b2e; }
+.voyage-event.bad { color: #8b1a1a; }

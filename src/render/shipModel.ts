@@ -7,6 +7,8 @@ export interface ShipModelSpec {
   width: number;
   masts: number;
   cannonsPerSide: number;
+  /** Kadırga tipi: iki yanda kürek sırası. */
+  oars?: boolean;
 }
 
 interface FactionLook {
@@ -349,6 +351,20 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
 
   const b = new GeoBuilder();
   buildHull(b, d, look, spec);
+
+  // Kürek sırası (kadırga, kalyata, baştarda…)
+  if (spec.oars) {
+    const n = Math.max(6, Math.round(L / 3));
+    for (let i = 0; i < n; i++) {
+      const t = -0.5 + (i + 0.5) / n;
+      const hw = halfWidth(d, t * 0.95);
+      const y = sheerAt(d, t * 0.95) - 0.25 * s;
+      const z = t * (L / 2) * 0.95;
+      for (const side of [-1, 1]) {
+        b.beam([side * hw, y, z], [side * (hw + L * 0.2), 0.25, z - L * 0.03], 0.18 * s, WOOD);
+      }
+    }
+  }
 
   // Kıç kasarası
   if (spec.masts >= 2) {

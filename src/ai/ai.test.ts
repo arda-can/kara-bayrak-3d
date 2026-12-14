@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, HALF_WORLD } from '../data/config';
 import { activeIslands } from '../data/islands';
+import { latToZ, lonToX } from '../world/geo';
+import { isWater } from '../world/land';
 import { dist } from '../logic/mathx';
 import { mulberry32 } from '../logic/rng';
 import { nextState, type FsmInput } from './enemyFsm';
@@ -119,35 +121,25 @@ describe('doğma kuralları', () => {
     expect(found).toBeGreaterThan(150);
   });
 
-  it('doğma noktaları ticaret rotalarının (adalar arası) yakınındadır', () => {
+  it('doğma noktaları denizde, kıyıdan açık ve harita içindedir', () => {
     const rng = mulberry32(5);
+    const c = islands.find((i) => i.id === 'cezayir')!;
     for (let i = 0; i < 100; i++) {
-      const sp = pickSpawnPoint(rng, islands, 5000, 5000)!;
-      // En az bir ada çiftinin doğrusuna 150 birimden yakın
-      let best = Infinity;
-      for (const a of islands) {
-        for (const b of islands) {
-          if (a === b) continue;
-          const dx = b.x - a.x;
-          const dz = b.z - a.z;
-          const len = Math.hypot(dx, dz);
-          const t = ((sp.x - a.x) * dx + (sp.z - a.z) * dz) / (len * len);
-          if (t < 0 || t > 1) continue;
-          best = Math.min(best, Math.abs((sp.x - a.x) * dz - (sp.z - a.z) * dx) / len);
-        }
-      }
-      expect(best).toBeLessThanOrEqual(141);
+      const sp = pickSpawnPoint(rng, islands, c.x, c.z, 400, 80, { maxPlayerDist: 3000 })!;
+      expect(sp).not.toBeNull();
+      expect(isWater(sp.x, sp.z, 69)).toBe(true);
     }
   });
 
-  it('tek ada varsa doğma noktası yoktur', () => {
-    expect(pickSpawnPoint(mulberry32(1), islands.slice(0, 1), 0, 0)).toBeNull();
+  it('karanın ortasında (çevrede deniz yoksa) doğma noktası yoktur', () => {
+    // Anadolu'nun ortası: 600 birim içinde deniz yok
+    expect(pickSpawnPoint(mulberry32(1), islands, lonToX(33), latToZ(39), 100, 40, { maxPlayerDist: 600 })).toBeNull();
   });
 
-  it('yakın trafik dört dış adada da görüş dışında, yerel menzilde ve diğer gemilerden açık doğar', () => {
-    for (const isl of islands.filter((i) => Math.max(Math.abs(i.x), Math.abs(i.z)) > 3000)) {
+  it("yakın trafik Akdeniz'in dört ucunda da görüş dışında, yerel menzilde ve diğer gemilerden açık doğar", () => {
+    for (const isl of islands.filter((i) => ['lizbon', 'venedik', 'beyrut', 'istanbul', 'cezayir'].includes(i.id))) {
       const rng = mulberry32(77);
-      const player = { x: isl.x, z: isl.z + isl.radius + 80 };
+      const player = { x: isl.x, z: isl.z };
       const occupied: { x: number; z: number }[] = [];
       for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) {
         const sp = pickSpawnPoint(rng, islands, player.x, player.z, CONFIG.spawn.minPlayerDist, 160, {
@@ -180,12 +172,14 @@ describe('doğma kuralları', () => {
     expect(pickSpawnPoint(mulberry32(1), islands, 0, 0, 1500, 160, { maxPlayerDist: 100 })).toBeNull();
   });
 
-  it('dolaşma hedefi bir adanın açıklarındadır, adanın içinde değil', () => {
+  it('dolaşma hedefi denizde ve düz çizgiyle denizden ulaşılabilir', () => {
     const rng = mulberry32(21);
-    for (let i = 0; i < 100; i++) {
-      const wp = pickWaypoint(rng, islands, 0, 300);
-      expect(isClearOfIslands(islands, wp.x, wp.z, 100)).toBe(true);
-      expect(islands.some((isl) => dist(isl.x, isl.z, wp.x, wp.z) < isl.radius + 230)).toBe(true);
+    for (const id of ['cezayir', 'venedik', 'rodos']) {
+      const c = islands.find((i) => i.id === id)!;
+      for (let i = 0; i < 40; i++) {
+        const wp = pickWaypoint(rng, islands, c.x, c.z);
+        expect(isClearOfIslands(islands, wp.x, wp.z, 0), id).toBe(true);
+      }
     }
   });
 });

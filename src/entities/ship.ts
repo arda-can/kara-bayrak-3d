@@ -1,6 +1,8 @@
 import { CONFIG } from '../data/config';
-import type { EnemyDef } from '../data/enemies';
-import type { Faction } from '../data/types';
+import type { EnemyBehavior, EnemyDef } from '../data/enemies';
+import type { OwnerId } from '../data/factions';
+import type { AmmoId, Faction } from '../data/types';
+import { crewSpeedMult } from '../logic/crew';
 import type { AiState } from '../ai/enemyFsm';
 import type { Side } from '../logic/combat';
 import type { Loot } from '../logic/loot';
@@ -42,6 +44,11 @@ export class Ship {
   cannonsPerSide: number;
   damage: number;
   reloadSec: number;
+  /** Rüzgâr ve yelken hasarı dışında azami hız. */
+  baseMaxSpeed: number;
+  /** Yelken/direk hasarı 0..0.6 (zincirli gülle). */
+  sailDmg = 0;
+  ammo: AmmoId = 'ball';
   readonly reload: Record<Side, number> = { port: 0, starboard: 0 };
   readonly length: number;
   readonly width: number;
@@ -59,6 +66,7 @@ export class Ship {
   constructor(o: ShipOptions) {
     this.kin = { x: o.x, z: o.z, heading: o.heading, speed: 0, sail: 0 };
     this.handling = { maxSpeed: o.maxSpeed, turnRate: o.turnRate };
+    this.baseMaxSpeed = o.maxSpeed;
     this.hp = o.hp;
     this.maxHp = o.maxHp;
     this.crew = o.crew;
@@ -96,6 +104,12 @@ export class Ship {
     this.kin.sail = 0;
     this.rudder = 0;
     this.savePrev();
+  }
+
+  /** Yelken hasarı ve tayfa eksikliğine göre azami hızı tazeler; tayfa yelkenleri yavaşça onarır. */
+  tickRigging(dt: number): void {
+    if (this.sailDmg > 0) this.sailDmg = Math.max(0, this.sailDmg - 0.006 * dt);
+    this.handling.maxSpeed = this.baseMaxSpeed * (1 - this.sailDmg) * crewSpeedMult(this.crew, this.maxCrew);
   }
 
   tickReload(dt: number): void {
@@ -178,6 +192,13 @@ export class Enemy extends Ship {
   wp = { x: 0, z: 0 };
   /** Oyuncudan uzakta, işi bitmiş halde geçen süre (temizlik için). */
   idleFar = 0;
+  /** Geminin sahibi (devlet veya korsan grubu). */
+  owner: OwnerId | null = null;
+  category: 'merchant' | 'navy' | 'corsair' | null = null;
+  /** Bu gemi için geçerli davranış (sahibine ve ilişkilere göre). */
+  behavior: EnemyBehavior;
+  /** Ekranda görünen ad: "Venedik Ticaret Kalyonu". */
+  name: string;
 
   constructor(
     readonly def: EnemyDef,
@@ -185,5 +206,12 @@ export class Enemy extends Ship {
     public loot: Loot,
   ) {
     super(opts);
+    this.behavior = def.behavior;
+    this.name = def.name;
+  }
+
+  setFlag(color: number): void {
+    this.view.flagMat.color.set(color);
+    this.view.flagMat.emissive.set(color);
   }
 }

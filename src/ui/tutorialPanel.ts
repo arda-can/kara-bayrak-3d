@@ -1,3 +1,4 @@
+import { device } from './device';
 import type { TutorialStep } from '../logic/tutorial';
 import { button, el } from './dom';
 
@@ -32,7 +33,7 @@ export class TutorialPanel {
     this.root.hidden = false;
     this.count.textContent = `${index + 1}/${total}`;
     this.title.textContent = step.title;
-    this.text.textContent = step.text;
+    this.text.textContent = device.touch && step.touchText ? step.touchText : step.text;
     this.pips.replaceChildren();
     for (let i = 0; i < total; i++) el('i', `pip${i < index ? ' on' : ''}${i === index ? ' now' : ''}`, undefined, this.pips);
     // Yeni adım gelince kısa vurgu

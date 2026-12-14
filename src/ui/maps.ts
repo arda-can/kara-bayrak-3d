@@ -1,4 +1,5 @@
-import { CONFIG, HALF_WORLD } from '../data/config';
+import { GEO, GRID_H, GRID_W, HALF_H, HALF_W, WORLD_H, WORLD_W } from '../world/geo';
+import { rawSdf } from '../world/land';
 import type { IslandDef } from '../data/islands';
 import type { Faction, IslandId } from '../data/types';
 import { el } from './dom';
@@ -21,83 +22,127 @@ const FACTION_COLOR: Record<Faction, string> = {
   ghost: '#7fffd4',
 };
 
-function setupCanvas(canvas: HTMLCanvasElement, size: number): CanvasRenderingContext2D {
+function setupCanvas(canvas: HTMLCanvasElement, size: number, h = size): CanvasRenderingContext2D {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = size * dpr;
-  canvas.height = size * dpr;
+  canvas.height = h * dpr;
   canvas.style.width = `${size}px`;
-  canvas.style.height = `${size}px`;
+  canvas.style.height = `${h}px`;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return ctx;
 }
 
-/** Dünya → harita. Kuzey (-Z) yukarıda, doğu (+X) sağda. */
-function drawMap(ctx: CanvasRenderingContext2D, size: number, d: MapData, big: boolean): void {
-  const s = size / CONFIG.world.size;
-  const mx = (x: number) => (x + HALF_WORLD) * s;
-  const mz = (z: number) => (z + HALF_WORLD) * s;
-
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = big ? '#d9c79a' : '#12527f';
-  ctx.fillRect(0, 0, size, size);
-
-  if (big) {
-    // Parşömen üstünde deniz ızgarası ve sınır
-    ctx.strokeStyle = 'rgba(90, 60, 20, 0.18)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 8; i++) {
-      ctx.beginPath();
-      ctx.moveTo((size / 8) * i, 0);
-      ctx.lineTo((size / 8) * i, size);
-      ctx.moveTo(0, (size / 8) * i);
-      ctx.lineTo(size, (size / 8) * i);
-      ctx.stroke();
+/** Kara alanından bir kez çizilen harita görüntüsü (ızgara çözünürlüğünde). */
+function landImage(kind: 'big' | 'mini'): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = GRID_W;
+  c.height = GRID_H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(GRID_W, GRID_H);
+  const sdf = rawSdf();
+  const px = img.data;
+  for (let i = 0; i < sdf.length; i++) {
+    const d = sdf[i];
+    let r: number;
+    let g: number;
+    let b: number;
+    let a = 255;
+    if (kind === 'big') {
+      if (d > 0) {
+        // Parşömen üstünde kara: kıyı çizgisi koyu, iç kısım açık
+        const edge = d < 20 ? 1 : 0;
+        r = edge ? 110 : 176 - Math.min(36, d / 40);
+        g = edge ? 82 : 156 - Math.min(28, d / 50);
+        b = edge ? 44 : 100 - Math.min(18, d / 60);
+      } else {
+        // Deniz: kıyıya yakın hafif mavi, açıkta saydam (parşömen görünür)
+        const t = Math.max(0, 1 + d / 120);
+        r = 120;
+        g = 165;
+        b = 185;
+        a = Math.round(45 + 55 * t);
+      }
+    } else if (d > 0) {
+      const edge = d < 14;
+      r = edge ? 240 : 190;
+      g = edge ? 217 : 178;
+      b = edge ? 160 : 120;
+    } else {
+      const t = Math.max(0, 1 + d / 90);
+      r = 18 + 50 * t;
+      g = 82 + 110 * t;
+      b = 127 + 70 * t;
     }
-    ctx.strokeStyle = 'rgba(90, 60, 20, 0.6)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(4, 4, size - 8, size - 8);
+    px[i * 4] = r;
+    px[i * 4 + 1] = g;
+    px[i * 4 + 2] = b;
+    px[i * 4 + 3] = a;
   }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
 
+let bigLand: HTMLCanvasElement | null = null;
+let miniLand: HTMLCanvasElement | null = null;
+
+/** Dünya → harita. Kuzey (-Z) yukarıda, doğu (+X) sağda. */
+function drawMap(ctx: CanvasRenderingContext2D, size: number, d: MapData, big: boolean, height = size * (WORLD_H / WORLD_W)): void {
+  const s = size / WORLD_W;
+  const mx = (x: number) => (x + HALF_W) * s;
+  const mz = (z: number) => (z + HALF_H) * s;
+
+  ctx.clearRect(0, 0, size, height);
+  ctx.fillStyle = '#d9c79a';
+  ctx.fillRect(0, 0, size, height);
+  bigLand ??= landImage('big');
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(bigLand, 0, 0, size, height);
+
+  // Enlem-boylam ızgarası (5°)
+  ctx.strokeStyle = 'rgba(90, 60, 20, 0.16)';
+  ctx.lineWidth = 1;
+  const degX = (111.32 * Math.cos((38.1 * Math.PI) / 180)) / GEO.kmPerUnit;
+  const degZ = 110.95 / GEO.kmPerUnit;
+  for (let lon = -10; lon <= 35; lon += 5) {
+    const x = mx(((lon - (GEO.lon0 + GEO.lon1) / 2) * degX));
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let lat = 30; lat <= 45; lat += 5) {
+    const y = mz(((GEO.lat0 + GEO.lat1) / 2 - lat) * degZ);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(90, 60, 20, 0.6)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, size - 4, height - 4);
+
+  ctx.textAlign = 'center';
   for (const isl of d.islands) {
     if (isl.hidden && !d.discovered.includes(isl.id)) continue;
     const known = d.discovered.includes(isl.id);
-    const r = Math.max(big ? 6 : 3.5, isl.radius * s);
-    const x = mx(isl.x);
-    const y = mz(isl.z);
+    const x = mx(isl.townX);
+    const y = mz(isl.townZ);
+    ctx.fillStyle = known ? '#8b1e1e' : 'rgba(90, 60, 20, 0.45)';
+    ctx.beginPath();
+    ctx.arc(x, y, known ? 3.6 : 2.4, 0, Math.PI * 2);
+    ctx.fill();
     if (known) {
-      ctx.fillStyle = big ? '#e9d08a' : '#f0d9a0';
-      ctx.beginPath();
-      ctx.arc(x, y, r * 1.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = big ? '#6f9a4a' : '#7fb24f';
-      ctx.beginPath();
-      ctx.arc(x, y, r * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = big ? 'rgba(90, 60, 20, 0.28)' : 'rgba(255, 255, 255, 0.28)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (big) {
-      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#2c1d0e';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = 'bold 11px Georgia, serif';
       ctx.fillStyle = '#3b2a12';
-      if (known) {
-        ctx.font = 'bold 15px Georgia, serif';
-        ctx.fillText(isl.name, x, y + r + 20);
-        const tags = [
-          isl.services.shipyard ? 'Tersane' : '',
-          isl.services.market ? 'Pazar' : '',
-          isl.services.tavern ? 'Meyhane' : '',
-          isl.repairCostPerHp < CONFIG_REPAIR_DEFAULT ? 'Ucuz onarım' : '',
-        ].filter(Boolean);
-        ctx.font = '11px Georgia, serif';
+      ctx.fillText(isl.name, x, y - 7);
+      if (isl.services.shipyard) {
+        ctx.font = '9px Georgia, serif';
         ctx.fillStyle = 'rgba(59, 42, 18, 0.75)';
-        ctx.fillText(tags.join(' · '), x, y + r + 35);
-      } else {
-        ctx.font = 'bold 18px Georgia, serif';
-        ctx.fillText('?', x, y + 6);
+        ctx.fillText('Tersane', x, y + 13);
       }
     }
   }
@@ -196,25 +241,26 @@ function drawMini(ctx: CanvasRenderingContext2D, size: number, d: MapData): void
   const X = (x: number) => (x - px) * s;
   const Z = (z: number) => (z - pz) * s;
 
+  // Kara (ızgara görüntüsünün oyuncu çevresi)
+  miniLand ??= landImage('mini');
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(miniLand, X(-HALF_W), Z(-HALF_H), WORLD_W * s, WORLD_H * s);
   // Harita sınırı
   ctx.strokeStyle = 'rgba(255, 90, 70, 0.75)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(X(-HALF_WORLD), Z(-HALF_WORLD), CONFIG.world.size * s, CONFIG.world.size * s);
+  ctx.strokeRect(X(-HALF_W), Z(-HALF_H), WORLD_W * s, WORLD_H * s);
 
   for (const isl of d.islands) {
     if (isl.hidden && !d.discovered.includes(isl.id)) continue;
     const known = d.discovered.includes(isl.id);
-    const r = Math.max(3.5, isl.radius * s);
-    ctx.fillStyle = known ? '#f0d9a0' : 'rgba(255, 255, 255, 0.3)';
+    // Liman işareti: demirleme noktası
+    ctx.fillStyle = known ? '#ffd23f' : 'rgba(255, 255, 255, 0.5)';
+    ctx.strokeStyle = '#2c1d0e';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(X(isl.x), Z(isl.z), known ? r * 1.15 : r, 0, Math.PI * 2);
+    ctx.arc(X(isl.x), Z(isl.z), known ? 4 : 3, 0, Math.PI * 2);
     ctx.fill();
-    if (known) {
-      ctx.fillStyle = '#7fb24f';
-      ctx.beginPath();
-      ctx.arc(X(isl.x), Z(isl.z), r * 0.72, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.stroke();
   }
 
   for (const cr of d.crates) {
@@ -288,6 +334,13 @@ export class BigMap {
   private readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private size = 640;
+  /** Dokunarak kapatma. */
+  onClose: (() => void) | null = null;
+  /** Keşfedilmiş limana dokunuldu: true dönerse harita kapanır (seyir başladı). */
+  onPick: ((id: IslandId) => boolean) | null = null;
+  private openedAt = 0;
+  private data: MapData | null = null;
+  private mapH = 0;
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'overlay bigmap', undefined, parent);
@@ -296,7 +349,29 @@ export class BigMap {
     el('h2', undefined, 'Deniz Haritası', panel);
     this.canvas = el('canvas', undefined, undefined, panel);
     this.ctx = setupCanvas(this.canvas, this.size);
-    el('div', 'dim center', 'M veya ESC: kapat  ·  ? işaretli adalar henüz keşfedilmedi', panel);
+    this.canvas.addEventListener('click', (ev) => {
+      if (performance.now() - this.openedAt <= 400 || !this.data) return;
+      const r = this.canvas.getBoundingClientRect();
+      const s = this.size / WORLD_W;
+      const wx = ((ev.clientX - r.left) * (this.size / r.width)) / s - HALF_W;
+      const wz = ((ev.clientY - r.top) * (this.mapH / r.height)) / s - HALF_H;
+      let best: IslandDef | null = null;
+      let bd = 22 / s; // ~22 piksel
+      for (const i of this.data.islands) {
+        if (!this.data.discovered.includes(i.id)) continue;
+        const d = Math.hypot(i.townX - wx, i.townZ - wz);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+      if (best && this.onPick?.(best.id)) ev.stopPropagation();
+    });
+    this.root.addEventListener('click', () => {
+      // Açan dokunuşun 'click' olayı haritayı hemen kapatmasın
+      if (performance.now() - this.openedAt > 400) this.onClose?.();
+    });
+    el('div', 'dim center', 'Keşfettiğin bir limana dokun: oraya seyret  ·  M, ESC ya da boş yere dokun: kapat', panel);
   }
 
   get isOpen(): boolean {
@@ -304,10 +379,16 @@ export class BigMap {
   }
 
   show(d: MapData): void {
-    this.size = Math.max(320, Math.min(680, window.innerHeight - 190, window.innerWidth - 80));
-    this.ctx = setupCanvas(this.canvas, this.size);
-    drawMap(this.ctx, this.size, d, true);
+    const aspect = WORLD_W / WORLD_H;
+    const small = window.innerHeight < 520;
+    this.size = Math.max(320, Math.min(1400, window.innerWidth - (small ? 40 : 80), (window.innerHeight - (small ? 90 : 190)) * aspect));
+    const h = Math.round(this.size / aspect);
+    this.ctx = setupCanvas(this.canvas, this.size, h);
+    drawMap(this.ctx, this.size, d, true, h);
+    this.data = d;
+    this.mapH = h;
     this.root.hidden = false;
+    this.openedAt = performance.now();
   }
 
   hide(): void {

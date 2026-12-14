@@ -24,6 +24,8 @@ export interface FsmInput {
   detectRange: number;
   loseRange: number;
   alertTime: number;
+  /** Tüccar korkusu: false ise 'flee' gemileri oyuncuyu görmezden gelir (düşük Nam). Varsayılan true. */
+  fearsPlayer?: boolean;
 }
 
 function noticesPlayer(i: FsmInput): boolean {
@@ -32,6 +34,7 @@ function noticesPlayer(i: FsmInput): boolean {
     case 'retaliate':
       return i.provoked;
     case 'flee':
+      return i.provoked || (i.fearsPlayer !== false && i.dist < i.detectRange);
     case 'hunt':
     case 'aggressive':
     case 'boss':

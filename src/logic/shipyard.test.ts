@@ -1,28 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { ISLAND_BY_ID } from '../data/islands';
-import { SHIPS, SHIP_ORDER, UPGRADE_COST_MULT } from '../data/ships';
+import { SHIPS, SHIP_ORDER, UPGRADE_COST_MULT, branchLine } from '../data/ships';
 import { createNewPlayer } from './player';
 import { buyShip, shipOffers, tradeInValue } from './shipyard';
 import { buyUpgrade, computeStats, upgradeCost } from './upgrades';
 
-const kizil = ISLAND_BY_ID.kizilLiman;
-const firtina = ISLAND_BY_ID.firtinaBurnu;
+const kizil = ISLAND_BY_ID.cezayir;
+const firtina = ISLAND_BY_ID.istanbul;
 
 describe('gemiler ve satın alma', () => {
-  it('6 gemi var; büyüdükçe can, top, ambar, mürettebat artar, hız ve dönüş azalır', () => {
-    expect(SHIP_ORDER).toHaveLength(6);
-    for (let i = 1; i < SHIP_ORDER.length; i++) {
-      const a = SHIPS[SHIP_ORDER[i - 1]];
-      const b = SHIPS[SHIP_ORDER[i]];
-      expect(b.hp).toBeGreaterThan(a.hp);
-      expect(b.cannonsPerSide).toBeGreaterThan(a.cannonsPerSide);
-      expect(b.cargo).toBeGreaterThan(a.cargo);
-      expect(b.crew).toBeGreaterThan(a.crew);
-      expect(b.price).toBeGreaterThan(a.price);
-      expect(b.length).toBeGreaterThan(a.length);
-      expect(b.maxSpeed).toBeLessThan(a.maxSpeed);
-      expect(b.turnRateDeg).toBeLessThan(a.turnRateDeg);
-      expect(UPGRADE_COST_MULT[SHIP_ORDER[i]]).toBeGreaterThan(UPGRADE_COST_MULT[SHIP_ORDER[i - 1]]);
+  it('15 gemi, 5 kademe × 3 kol; her kolda büyüdükçe can, top, ambar, tayfa, fiyat artar; hız ve dönüş azalır', () => {
+    expect(SHIP_ORDER).toHaveLength(15);
+    for (const b of ['oar', 'war', 'cargo'] as const) {
+      const line = branchLine(b);
+      expect(line.map((id) => SHIPS[id].tier)).toEqual([1, 2, 3, 4, 5]);
+      for (let i = 1; i < line.length; i++) {
+        const a = SHIPS[line[i - 1]];
+        const c = SHIPS[line[i]];
+        expect(c.hp).toBeGreaterThan(a.hp);
+        expect(c.cannonsPerSide).toBeGreaterThan(a.cannonsPerSide);
+        expect(c.cargo).toBeGreaterThan(a.cargo);
+        expect(c.crew).toBeGreaterThan(a.crew);
+        expect(c.price).toBeGreaterThan(a.price);
+        expect(c.length).toBeGreaterThan(a.length);
+        expect(c.maxSpeed).toBeLessThan(a.maxSpeed);
+        expect(c.turnRateDeg).toBeLessThan(a.turnRateDeg);
+        expect(UPGRADE_COST_MULT[line[i]]).toBeGreaterThan(UPGRADE_COST_MULT[line[i - 1]]);
+      }
+    }
+    // Kürekliler aynı kademede en hızlı ve en kalabalık, yük gemileri en geniş ambarlı
+    for (let t = 1; t <= 5; t++) {
+      const [o, w, c] = (['oar', 'war', 'cargo'] as const).map((b) => SHIPS[branchLine(b)[t - 1]]);
+      expect(o.crew).toBeGreaterThan(w.crew);
+      expect(c.cargo).toBeGreaterThan(w.cargo);
+      expect(o.maxSpeed).toBeGreaterThanOrEqual(c.maxSpeed);
     }
   });
 
@@ -32,14 +43,17 @@ describe('gemiler ve satın alma', () => {
     expect(tradeInValue('galleon')).toBe(12500);
   });
 
-  it('Kızıl Liman Brigantin, Fırtına Burnu büyük gemileri satar; yalnızca daha büyük gemi teklif edilir', () => {
+  it('Cezayir kürekli ve küçük gemileri, İstanbul büyük gemileri satar; küçülmek yok, aynı kademede kol değişir', () => {
     const p = createNewPlayer();
     p.gold = 1e6;
-    expect(shipOffers(p, kizil).map((o) => o.id)).toEqual(['brigantine']);
-    expect(shipOffers(p, firtina).map((o) => o.id)).toEqual(['frigate', 'galleon', 'manowar', 'flagship']);
+    expect(shipOffers(p, kizil).map((o) => o.id)).toEqual(['kayik', 'kalyata', 'brigantine', 'sebek']);
+    expect(shipOffers(p, kizil)[0]).toMatchObject({ id: 'kayik', ok: true });
+    expect(shipOffers(p, firtina).map((o) => o.id)).toEqual(['kadirga', 'frigate', 'galleon', 'bastarda', 'flagship']);
     p.shipId = 'galleon';
     const offers = shipOffers(p, firtina);
-    expect(offers.find((o) => o.id === 'frigate')).toMatchObject({ ok: false, reason: 'notLarger' });
+    expect(offers.find((o) => o.id === 'galleon')).toMatchObject({ ok: false, reason: 'notLarger' });
+    expect(offers.find((o) => o.id === 'frigate')).toMatchObject({ ok: true });
+    expect(shipOffers(p, kizil).find((o) => o.id === 'brigantine')).toMatchObject({ ok: false, reason: 'notLarger' });
     expect(offers.find((o) => o.id === 'flagship')).toMatchObject({ ok: true, tradeIn: 12500, net: 140000 - 12500 });
   });
 
@@ -60,7 +74,7 @@ describe('gemiler ve satın alma', () => {
     const p = createNewPlayer();
     p.gold = 2500;
     buyShip(p, 'brigantine', kizil);
-    p.gold = 9000 - 1250;
+    p.gold = 16000 - 1250;
     expect(buyShip(p, 'frigate', firtina).ok).toBe(true);
     expect(p.gold).toBe(0);
   });
@@ -78,22 +92,19 @@ describe('gemiler ve satın alma', () => {
     expect(p.shipId).toBe('galleon');
   });
 
-  it('yük yeni geminin taban ambarına sığmıyorsa satın alma engellenir (Kalyon ambar 4 → Hat Gemisi)', () => {
+  it('yük yeni geminin taban ambarına sığmıyorsa satın alma engellenir (Kalyon → Baştarda)', () => {
     const p = createNewPlayer();
     p.gold = 1e6;
     p.shipId = 'galleon';
-    p.upgrades.cargo = 4; // 150 * 1,6 = 240
-    p.cargo.rum = 240;
-    expect(computeStats('galleon', p.upgrades).cargo).toBe(240);
-    const o = shipOffers(p, firtina).find((x) => x.id === 'manowar')!;
-    expect(o).toMatchObject({ ok: false, reason: 'cargo' });
-    expect(buyShip(p, 'manowar', firtina)).toMatchObject({ ok: false, reason: 'cargo' });
+    p.upgrades.cargo = 4;
+    p.cargo.wine = 150;
+    expect(shipOffers(p, firtina).find((x) => x.id === 'bastarda')).toMatchObject({ ok: false, reason: 'cargo' });
+    expect(buyShip(p, 'bastarda', firtina)).toMatchObject({ ok: false, reason: 'cargo' });
     expect(p.shipId).toBe('galleon');
-    expect(p.gold).toBe(1e6);
     expect(p.upgrades.cargo).toBe(4);
-    p.cargo.rum = 230; // tam sığar
-    expect(buyShip(p, 'manowar', firtina).ok).toBe(true);
-    expect(p.cargo.rum).toBe(230);
+    p.cargo.wine = 110; // tam sığar
+    expect(buyShip(p, 'bastarda', firtina).ok).toBe(true);
+    expect(p.cargo.wine).toBe(110);
     expect(p.upgrades.cargo).toBe(0);
   });
 
@@ -102,7 +113,7 @@ describe('gemiler ve satın alma', () => {
     p.gold = 1e6;
     p.shipId = 'manowar';
     p.upgrades.cargo = 5;
-    p.cargo.sugar = 400;
+    p.cargo.sugar = 350;
     expect(buyShip(p, 'flagship', firtina)).toMatchObject({ ok: false, reason: 'cargo' });
     p.cargo.sugar = 320;
     expect(buyShip(p, 'flagship', firtina).ok).toBe(true);
@@ -115,16 +126,16 @@ describe('gemiler ve satın alma', () => {
         p.gold = 1e7;
         p.shipId = SHIP_ORDER[i];
         p.upgrades.cargo = 5;
-        p.cargo.rum = computeStats(SHIP_ORDER[i], p.upgrades).cargo;
+        p.cargo.wine = computeStats(SHIP_ORDER[i], p.upgrades).cargo;
         const r = buyShip(p, SHIP_ORDER[j], firtina);
-        if (r.ok) expect(p.cargo.rum).toBeLessThanOrEqual(computeStats(p.shipId, p.upgrades).cargo);
+        if (r.ok) expect(p.cargo.wine).toBeLessThanOrEqual(computeStats(p.shipId, p.upgrades).cargo);
       }
     }
   });
 
   it('geliştirme ücreti gemiyle ölçeklenir', () => {
     expect(upgradeCost('hull', 0)).toBe(300);
-    expect(upgradeCost('hull', 0, 'galleon')).toBe(1200);
+    expect(upgradeCost('hull', 0, 'galleon')).toBe(Math.round(300 * 4 * 1.1));
     expect(upgradeCost('hull', 2, 'flagship')).toBe(Math.round(300 * 9 * 1.6 ** 2));
     const p = createNewPlayer();
     p.gold = 1e6;

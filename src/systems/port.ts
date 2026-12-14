@@ -1,3 +1,6 @@
+import { portClosed, portOwner } from '../logic/relations';
+import { ownerName } from '../data/factions';
+import { k } from '../ui/device';
 import { CONFIG } from '../data/config';
 import { ISLAND_BY_ID, type IslandDef } from '../data/islands';
 import type { IslandId } from '../data/types';
@@ -13,6 +16,8 @@ export class PortSystem {
   hint = '';
   boardTarget: Enemy | null = null;
   reopenPort: IslandDef | null = null;
+  /** Akın yapılabilecek düşman liman. */
+  raidTarget: IslandDef | null = null;
 
   constructor(private readonly g: Game) {}
 
@@ -24,6 +29,7 @@ export class PortSystem {
     g.ps.hp = g.player.hp;
     g.player.kin.speed = 0;
     g.player.kin.sail = 0;
+    g.player.sailDmg = 0; // limanda yelkenler yamanır
     this.portLock = isl.id;
     g.portVisits++;
     g.save();
@@ -45,6 +51,7 @@ export class PortSystem {
     const pl = g.player.kin;
     this.hint = '';
     this.reopenPort = null;
+    this.raidTarget = null;
 
     // Keşif
     for (const isl of g.islands) {
@@ -73,20 +80,30 @@ export class PortSystem {
     if (this.portLock && !inPortZone(ISLAND_BY_ID[this.portLock], pl.x, pl.z, 25)) this.portLock = null;
 
     if (this.boardTarget) {
-      this.hint = `F: ${this.boardTarget.def.name} — borda et ve ganimeti al`;
+      this.hint = k(`F: ${this.boardTarget.name} — borda et ve ganimeti al`, `${this.boardTarget.name}: Yağmala'ya bas`);
+    } else if (g.coast.raid) {
+      this.hint = g.coast.raidHint();
+    } else if (zone && g.coast.hostilePort(zone)) {
+      if (g.coast.canRaid(zone)) {
+        this.raidTarget = zone;
+        this.hint = g.coast.raidPrompt(zone);
+      } else {
+        const o = portOwner(zone);
+        this.hint = portClosed(zone, g.ps.rel) && o ? `${zone.name} limanı sana kapalı: ${ownerName(o)} seninle kan davalı` : `${zone.name} sana düşman: limana giremezsin`;
+      }
     } else if (zone && this.portLock !== zone.id) {
       if (canDock(zone, pl.x, pl.z, pl.speed)) {
         this.open(zone);
         return;
       }
-      this.hint = `${zone.name}: limana girmek için yavaşla (S)`;
+      this.hint = k(`${zone.name}: limana girmek için yavaşla (S)`, `${zone.name}: limana girmek için yelkeni kıs`);
     } else if (zone && this.portLock === zone.id && Math.abs(pl.speed) <= CONFIG.port.maxDockSpeed) {
       this.reopenPort = zone;
-      this.hint = `F: ${zone.name} liman menüsü`;
+      this.hint = k(`F: ${zone.name} liman menüsü`, `${zone.name}: Liman düğmesi`);
     } else if (g.borderDepth > 0.05) {
       this.hint = 'Açık deniz akıntısı seni geri itiyor';
     } else if (nearSurrendered) {
-      this.hint = 'Teslim olan gemiye yanaş (F ile borda)';
+      this.hint = k('Teslim olan gemiye yanaş (F ile borda)', 'Teslim olan gemiye yanaş ve yağmala');
     }
   }
 }

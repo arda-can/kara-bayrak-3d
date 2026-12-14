@@ -1,33 +1,32 @@
-export type GoodId = 'rum' | 'sugar' | 'spice' | 'silk' | 'powder';
-export type ShipId = 'sloop' | 'brigantine' | 'frigate' | 'galleon' | 'manowar' | 'flagship';
+export type GoodId =
+  | 'wheat' | 'salt' | 'fish' | 'cheese' | 'oil' | 'wine' | 'sugar'
+  | 'timber' | 'tar' | 'rope' | 'iron' | 'powder'
+  | 'cotton' | 'wool' | 'alum' | 'madder'
+  | 'silk' | 'velvet' | 'pepper' | 'glass' | 'coral' | 'amber' | 'silver';
+export type ShipId =
+  | 'kayik' | 'sloop' | 'tartane'
+  | 'kalyata' | 'brigantine' | 'pinas'
+  | 'sebek' | 'corvette' | 'carrack'
+  | 'kadirga' | 'frigate' | 'galleon'
+  | 'bastarda' | 'manowar' | 'flagship';
 export type UpgradeId = 'hull' | 'cannons' | 'sails' | 'rudder' | 'cargo' | 'gunCrew';
 export type IslandId =
-  | 'kizilLiman'
-  | 'martiAdasi'
-  | 'yesilAtol'
-  | 'firtinaBurnu'
-  | 'altinKumsal'
-  | 'kraliyetKalesi'
-  | 'kacakciKoyu'
-  | 'kemikResifi'
-  | 'karabatakAdasi'
-  | 'mercanBurnu'
-  | 'ejderDisi'
-  | 'sakinKoyu'
-  | 'bakirTepe'
-  | 'yildizAtolu'
-  | 'cingirakAdasi'
-  | 'fenerAdasi'
-  | 'kuzeyFeneri'
-  | 'inciLagunu'
-  | 'romIskelesi'
-  | 'kizilKayaliklar';
+  | 'cezayir' | 'cerbe' | 'tetuan' | 'tunus' | 'bicaye' | 'bona' | 'oran' | 'trablus' | 'kemikResifi'
+  | 'lizbon' | 'lagos' | 'kadis' | 'cebelitarik' | 'tanca' | 'malaga' | 'kartagena' | 'valensiya' | 'barselona' | 'mayorka'
+  | 'marsilya' | 'tulon' | 'cenova' | 'livorno' | 'aceccio' | 'kalyari' | 'ostia' | 'napoli' | 'palermo' | 'mesina' | 'malta'
+  | 'venedik' | 'ankona' | 'senj' | 'ragusa' | 'bari' | 'korfu'
+  | 'preveze' | 'modon' | 'mani' | 'kandiye' | 'naksos' | 'sakiz' | 'midilli' | 'rodos' | 'selanik' | 'gelibolu' | 'istanbul' | 'izmir'
+  | 'antalya' | 'alaiye' | 'magosa' | 'beyrut' | 'iskenderiye' | 'dimyat';
+/** 1538'in devletleri (limanların sahipleri); 'corsair' = korsan yuvası. */
+export type PowerId =
+  | 'ottoman' | 'venice' | 'spain' | 'papal' | 'genoa' | 'france' | 'portugal' | 'malta' | 'tunis' | 'morocco' | 'ragusa' | 'corsair' | 'none';
 export type EnemyTypeId =
   | 'merchantSloop'
   | 'merchantGalleon'
   | 'navyPatrol'
   | 'navyFrigate'
   | 'rivalPirate'
+  | 'corsairGalliot'
   | 'ghostGalleon';
 /** Mermi tipleri. Faz 1'de yalnızca 'ball' (Gülle) kullanılır. */
 export type AmmoId = 'ball' | 'chain' | 'grape';

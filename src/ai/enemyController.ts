@@ -1,4 +1,5 @@
-import { CONFIG, HALF_WORLD } from '../data/config';
+import { CONFIG, HALF_H, HALF_W } from '../data/config';
+import { coastDist, seaward } from '../world/land';
 import type { IslandDef } from '../data/islands';
 import type { Enemy, Ship } from '../entities/ship';
 import { SIDES, aimOffsetFor, isInBroadsideArc, leadPoint, type Side } from '../logic/combat';
@@ -16,27 +17,39 @@ export interface AiWorld {
   islands: readonly IslandDef[];
   fire(e: Enemy, side: Side, aimOffset: number): void;
   onSurrender(e: Enemy): void;
+  /** Tüccarlar oyuncudan korkuyor mu (Nam seviyesine bağlı). */
+  merchantFear?: boolean;
 }
 
-/** Adalardan ve harita kenarından kaçınacak şekilde istenen yönü düzeltir. */
-function avoidObstacles(e: Enemy, desired: number, islands: readonly IslandDef[]): number {
-  const lim = HALF_WORLD - CONFIG.world.borderZone - 60;
-  if (Math.abs(e.kin.x) > lim || Math.abs(e.kin.z) > lim) return bearing(e.kin.x, e.kin.z, 0, 0);
-
-  for (const isl of islands) {
-    const d = dist(e.kin.x, e.kin.z, isl.x, isl.z);
-    const clear = isl.radius + 70;
-    if (d > clear + 170) continue;
-    const toIsl = bearing(e.kin.x, e.kin.z, isl.x, isl.z);
-    const rel = angleDiff(toIsl, desired);
-    if (Math.abs(rel) > Math.PI / 2) continue; // ada arkada kalıyor
-    // Ada soldaysa sağdan, sağdaysa soldan teğet geç
-    const side = rel >= 0 ? -1 : 1;
-    const tangent = toIsl + side * (Math.PI / 2 + (d < clear ? 0.5 : 0));
-    const urgency = clamp(1 - (d - clear) / 170, 0, 1);
-    desired += angleDiff(tangent, desired) * urgency;
+/** Karadan ve harita kenarından kaçınacak şekilde istenen yönü düzeltir (ileriye bakan sondalar). */
+function avoidObstacles(e: Enemy, desired: number, _islands: readonly IslandDef[]): number {
+  const bx = HALF_W - CONFIG.world.borderZone - 60;
+  const bz = HALF_H - CONFIG.world.borderZone - 60;
+  if (Math.abs(e.kin.x) > bx || Math.abs(e.kin.z) > bz) return bearing(e.kin.x, e.kin.z, 0, 0);
+  const x = e.kin.x;
+  const z = e.kin.z;
+  const free = (h: number): number => {
+    // İleriye doğru ilk kara (yakın sondalar ağır basar); 0 = engel yok
+    let block = 0;
+    for (const [d, w] of [[50, 1], [120, 0.75], [220, 0.45]] as const) {
+      if (coastDist(x + Math.sin(h) * d, z + Math.cos(h) * d) > -35) block = Math.max(block, w);
+    }
+    return block;
+  };
+  const ahead = free(desired);
+  if (ahead === 0) return desired;
+  // En yakın açık yönü ara: sağa ve sola artan açılarla
+  for (const da of [0.35, 0.7, 1.05, 1.4, 1.8, 2.3, 2.8]) {
+    const l = free(desired + da);
+    const r = free(desired - da);
+    if (l === 0 || r === 0) {
+      const dir = l === 0 && (r !== 0 || coastDist(x + Math.sin(desired + da) * 160, z + Math.cos(desired + da) * 160) < coastDist(x + Math.sin(desired - da) * 160, z + Math.cos(desired - da) * 160)) ? 1 : -1;
+      return desired + dir * da * clamp(0.6 + ahead, 0, 1);
+    }
   }
-  return desired;
+  // Sıkıştı: açık denize dön
+  const n = seaward(x, z);
+  return Math.atan2(n.x, n.z);
 }
 
 /** Bir düşmanın bir fizik adımı: durum geçişi, dümen/yelken kararı ve ateş. */
@@ -48,7 +61,7 @@ export function updateEnemy(e: Enemy, w: AiWorld): void {
   const next = nextState({
     state: prev,
     timeInState: e.aiTime,
-    behavior: e.def.behavior,
+    behavior: e.behavior,
     dist: d,
     hp: e.hp,
     maxHp: e.maxHp,
@@ -59,6 +72,7 @@ export function updateEnemy(e: Enemy, w: AiWorld): void {
     detectRange: e.def.detectRange,
     loseRange: e.def.loseRange,
     alertTime: CONFIG.ai.alertTime,
+    fearsPlayer: w.merchantFear,
   });
   if (next !== prev) {
     e.ai = next;

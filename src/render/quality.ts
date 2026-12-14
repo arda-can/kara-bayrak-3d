@@ -7,7 +7,15 @@ export interface QualitySettings {
   shadows: boolean;
 }
 
-export const DEFAULT_QUALITY: QualitySettings = { resolution: 'auto', shadows: true };
+/** Telefon/tablet: dokunmatik ve kaba işaretçi. Mobil profil buna göre seçilir. */
+export const MOBILE =
+  typeof window !== 'undefined' &&
+  typeof matchMedia !== 'undefined' &&
+  matchMedia('(pointer: coarse)').matches &&
+  (navigator.maxTouchPoints ?? 0) > 0;
+
+/** Mobilde gölge varsayılan kapalı (ölçüm: gölge ≈ 3 ms masaüstü iGPU'da bile). */
+export const DEFAULT_QUALITY: QualitySettings = { resolution: 'auto', shadows: !MOBILE };
 export const RESOLUTION_CHOICES: readonly ResolutionSetting[] = ['auto', 100, 75, 50];
 
 /**
@@ -20,12 +28,14 @@ export const RESOLUTION_CHOICES: readonly ResolutionSetting[] = ['auto', 100, 75
  * Güçlü ekran kartlarında Ayarlar'dan "%100" seçilerek aşılabilir.
  */
 export const PIXEL_BUDGET = 2_600_000;
+/** Telefon GPU'ları için piksel bütçesi (~1 MP: 1280x800 civarı). */
+export const MOBILE_PIXEL_BUDGET = 1_000_000;
 
 /** Renderer'ın kullanacağı piksel oranı. dpr: cihaz oranı, cssW/cssH: pencere boyutu. */
-export function pixelRatioFor(dpr: number, cssW: number, cssH: number, resolution: ResolutionSetting): number {
+export function pixelRatioFor(dpr: number, cssW: number, cssH: number, resolution: ResolutionSetting, budget = MOBILE ? MOBILE_PIXEL_BUDGET : PIXEL_BUDGET): number {
   const base = clamp(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, 1, 2);
   if (resolution === 'auto') {
-    const cap = Math.sqrt(PIXEL_BUDGET / Math.max(1, cssW * cssH));
+    const cap = Math.sqrt(budget / Math.max(1, cssW * cssH));
     return clamp(Math.min(base, cap), 0.5, 2);
   }
   return clamp((base * resolution) / 100, 0.5, 2);

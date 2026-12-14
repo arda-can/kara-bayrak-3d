@@ -36,6 +36,8 @@ export function applyDeathPenalty(player: PlayerState): DeathPenalty {
   player.gold -= goldLost;
   player.cargo = emptyCargo();
   player.hp = Math.ceil(computeStats(player.shipId, player.upgrades).maxHp * CONFIG.death.respawnHpFrac);
+  const maxCrew = computeStats(player.shipId, player.upgrades).crew;
+  player.crew = Math.max(player.crew, Math.ceil(maxCrew * 0.5));
   player.stats.deaths += 1;
   return { goldLost, cargoLost };
 }
