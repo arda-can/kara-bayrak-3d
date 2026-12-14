@@ -49,12 +49,14 @@ export class SpawnSystem {
     return e;
   }
 
-  spawnRandomEnemy(minPlayerDist: number = CONFIG.spawn.minPlayerDist, maxPlayerDist = Infinity): Enemy | null {
+  spawnRandomEnemy(minPlayerDist: number = CONFIG.spawn.minPlayerDist, maxPlayerDist = Infinity, force?: Category): Enemy | null {
     const g = this.g;
     const progress = g.ps.stats.plundered + g.ps.stats.sunk;
     const r = g.rng();
     const nc = navyChance(progress);
-    const cat: Category = r < nc ? 'navy' : r < nc + CONFIG.spawn.corsairChance ? 'corsair' : 'merchant';
+    // Korsanlar oyuncu namlandıkça sıklaşır; ilk saatlerde deniz çoğunlukla tüccar
+    const cc = Math.min(CONFIG.spawn.corsairChance, 0.1 + progress * 0.015);
+    const cat: Category = force ?? (r < nc ? 'navy' : r < nc + cc ? 'corsair' : 'merchant');
     const sp = pickSpawnPoint(g.rng, g.islands, g.player.kin.x, g.player.kin.z, minPlayerDist, 160, {
       maxPlayerDist,
       occupied: g.enemies.filter((e) => !e.sinking).map((e) => e.kin),
@@ -99,7 +101,8 @@ export class SpawnSystem {
     const g = this.g;
     const want = desiredEnemyCount(g.ps.stats.plundered + g.ps.stats.sunk);
     // İlk yelken açışta da trafik görülsün; kalan gemiler dünya rotalarını doldurur.
-    for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) this.spawnRandomEnemy(420, 1300);
+    // İlk yelken açışta yakında av olsun
+    for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) this.spawnRandomEnemy(420, 1300, i === 0 ? 'merchant' : undefined);
     for (let i = g.enemies.length; i < want; i++) this.spawnRandomEnemy();
   }
 
