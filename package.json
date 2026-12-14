@@ -1,30 +1,31 @@
 {
-    "name":  "kara-bayrak",
-    "private":  true,
-    "version":  "0.1.0",
-    "type":  "module",
-    "scripts":  {
-                    "dev":  "vite",
-                    "build":  "tsc --noEmit && vite build",
-                    "preview":  "vite preview",
-                    "test":  "vitest run",
-                    "test:watch":  "vitest",
-                    "typecheck":  "tsc --noEmit",
-                    "e2e":  "node e2e/run.mjs",
-                    "verify":  "npm run typecheck && npm test && npm run build && npm run e2e",
-                    "perf":  "node e2e/perf.mjs",
-                    "sim":  "tsx scripts/sim-economy.ts",
-                    "bot":  "node e2e/bot.mjs"
-                },
-    "dependencies":  {
-                         "three":  "^0.187.0"
-                     },
-    "devDependencies":  {
-                            "@types/three":  "^0.187.0",
-                            "puppeteer-core":  "^25.17.0",
-                            "tsx":  "^4.23.15",
-                            "typescript":  "^7.0.2",
-                            "vite":  "^8.3.8",
-                            "vitest":  "^5.1.0"
-                        }
+  "name": "kara-bayrak",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/run.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run e2e && npm run e2e:mobile",
+    "perf": "node e2e/perf.mjs",
+    "sim": "tsx scripts/sim-economy.ts",
+    "bot": "node e2e/bot.mjs",
+    "e2e:mobile": "node e2e/mobile.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "puppeteer-core": "^25.17.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
 }

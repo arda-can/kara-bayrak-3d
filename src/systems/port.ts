@@ -1,3 +1,4 @@
+import { k } from '../ui/device';
 import { CONFIG } from '../data/config';
 import { ISLAND_BY_ID, type IslandDef } from '../data/islands';
 import type { IslandId } from '../data/types';
@@ -73,20 +74,20 @@ export class PortSystem {
     if (this.portLock && !inPortZone(ISLAND_BY_ID[this.portLock], pl.x, pl.z, 25)) this.portLock = null;
 
     if (this.boardTarget) {
-      this.hint = `F: ${this.boardTarget.def.name} — borda et ve ganimeti al`;
+      this.hint = k(`F: ${this.boardTarget.def.name} — borda et ve ganimeti al`, `${this.boardTarget.def.name}: Yağmala'ya bas`);
     } else if (zone && this.portLock !== zone.id) {
       if (canDock(zone, pl.x, pl.z, pl.speed)) {
         this.open(zone);
         return;
       }
-      this.hint = `${zone.name}: limana girmek için yavaşla (S)`;
+      this.hint = k(`${zone.name}: limana girmek için yavaşla (S)`, `${zone.name}: limana girmek için yelkeni kıs`);
     } else if (zone && this.portLock === zone.id && Math.abs(pl.speed) <= CONFIG.port.maxDockSpeed) {
       this.reopenPort = zone;
-      this.hint = `F: ${zone.name} liman menüsü`;
+      this.hint = k(`F: ${zone.name} liman menüsü`, `${zone.name}: Liman düğmesi`);
     } else if (g.borderDepth > 0.05) {
       this.hint = 'Açık deniz akıntısı seni geri itiyor';
     } else if (nearSurrendered) {
-      this.hint = 'Teslim olan gemiye yanaş (F ile borda)';
+      this.hint = k('Teslim olan gemiye yanaş (F ile borda)', 'Teslim olan gemiye yanaş ve yağmala');
     }
   }
 }

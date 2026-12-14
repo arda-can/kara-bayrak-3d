@@ -58,7 +58,7 @@ export class PortMenu {
     this.tabs = el('div', 'tabs', undefined, panel);
     this.body = el('div', 'port-body', undefined, panel);
     const foot = el('div', 'port-foot', undefined, panel);
-    el('span', 'dim', 'ESC: denize açıl', foot);
+    el('span', 'dim hide-touch', 'ESC: denize açıl', foot);
     button('Denize Açıl', () => this.close(), 'btn primary', foot);
   }
 

@@ -4,16 +4,18 @@ export interface TutorialStep {
   id: 'sail' | 'steer' | 'wind' | 'fire' | 'plunder' | 'port';
   title: string;
   text: string;
+  /** Dokunmatik cihazda gösterilen metin. */
+  touchText?: string;
 }
 
 /** Kısa öğretici: 6 adım, hepsi oyuncunun gerçekten yaptığı şeyle ilerler. */
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
-  { id: 'sail', title: 'Yelkeni aç', text: 'W tuşuyla yelken aç, S ile kıs. Üç kademe var: dur, yarım, tam.' },
-  { id: 'steer', title: 'Dümen', text: 'A ve D ile dümeni çevir. Kamera geminin arkasında kalır, döndükçe ekran da döner.' },
+  { id: 'sail', title: 'Yelkeni aç', text: 'W tuşuyla yelken aç, S ile kıs. Üç kademe var: dur, yarım, tam.', touchText: 'Sol alttaki Yelken + ile yelken aç, − ile kıs. Üç kademe var: dur, yarım, tam.' },
+  { id: 'steer', title: 'Dümen', text: 'A ve D ile dümeni çevir. Kamera geminin arkasında kalır, döndükçe ekran da döner.', touchText: 'Sol alttaki dümeni sola ya da sağa sürükle. Kamera geminin arkasında kalır, döndükçe ekran da döner.' },
   { id: 'wind', title: 'Rüzgâr', text: 'Rüzgârı arkana alırsan en hızlı gidersin. Alttaki pusulada ok, rüzgârın estiği yönü gösterir.' },
-  { id: 'fire', title: 'Borda ateşi', text: 'Toplar yalnızca yanlardan ateşlenir: Q sol, E sağ. Düşman geminin yan tarafına gelsin, hareketliyse biraz önünü hedefle.' },
-  { id: 'plunder', title: 'Yağma', text: 'Canı azalan düşman beyaz bayrak çeker. Yanına yaklaş ve F ile borda et: ganimetin tamamı senin. Batırırsan yarısı denizde kalır.' },
-  { id: 'port', title: 'Liman', text: 'Ganimeti limanda sat: adaya yaklaşıp yavaşla (S). Pazar, tersane ve onarım menüsü kendiliğinden açılır.' },
+  { id: 'fire', title: 'Borda ateşi', text: 'Toplar yalnızca yanlardan ateşlenir: Q sol, E sağ. Düşman geminin yan tarafına gelsin, hareketliyse biraz önünü hedefle.', touchText: 'Toplar yalnızca yanlardan ateşlenir: sağ alttaki Sol ve Sağ düğmeleri. Düşman geminin yan tarafına gelsin, hareketliyse biraz önünü hedefle.' },
+  { id: 'plunder', title: 'Yağma', text: 'Canı azalan düşman beyaz bayrak çeker. Yanına yaklaş ve F ile borda et: ganimetin tamamı senin. Batırırsan yarısı denizde kalır.', touchText: 'Canı azalan düşman beyaz bayrak çeker. Yanına yaklaş ve Yağmala düğmesine bas: ganimetin tamamı senin. Batırırsan yarısı denizde kalır.' },
+  { id: 'port', title: 'Liman', text: 'Ganimeti limanda sat: adaya yaklaşıp yavaşla (S). Pazar, tersane ve onarım menüsü kendiliğinden açılır.', touchText: 'Ganimeti limanda sat: limana yaklaşıp yelkeni kıs. Pazar, tersane ve onarım menüsü kendiliğinden açılır.' },
 ];
 
 /** Bir adımın en az bu kadar görünür kalması (saniye): hızlı geçilen adımlar göz kırpmasın. */

@@ -288,6 +288,9 @@ export class BigMap {
   private readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private size = 640;
+  /** Dokunarak kapatma. */
+  onClose: (() => void) | null = null;
+  private openedAt = 0;
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'overlay bigmap', undefined, parent);
@@ -296,7 +299,11 @@ export class BigMap {
     el('h2', undefined, 'Deniz Haritası', panel);
     this.canvas = el('canvas', undefined, undefined, panel);
     this.ctx = setupCanvas(this.canvas, this.size);
-    el('div', 'dim center', 'M veya ESC: kapat  ·  ? işaretli adalar henüz keşfedilmedi', panel);
+    this.root.addEventListener('click', () => {
+      // Açan dokunuşun 'click' olayı haritayı hemen kapatmasın
+      if (performance.now() - this.openedAt > 400) this.onClose?.();
+    });
+    el('div', 'dim center', 'M veya ESC ya da dokunarak kapat  ·  ? işaretli yerler henüz keşfedilmedi', panel);
   }
 
   get isOpen(): boolean {
@@ -308,6 +315,7 @@ export class BigMap {
     this.ctx = setupCanvas(this.canvas, this.size);
     drawMap(this.ctx, this.size, d, true);
     this.root.hidden = false;
+    this.openedAt = performance.now();
   }
 
   hide(): void {

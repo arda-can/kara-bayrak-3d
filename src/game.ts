@@ -27,6 +27,8 @@ import { fmt } from './ui/dom';
 import { GAME_VERSION, TelemetryRecorder, type Context as TelemetryContext, type TargetView } from './logic/telemetry';
 import { TUTORIAL_STEPS, TutorialState, isTutorialDone, setTutorialDone } from './logic/tutorial';
 import { TutorialPanel } from './ui/tutorialPanel';
+import { TouchControls, enterImmersive } from './ui/touch';
+import { device } from './ui/device';
 import { Hud, Notifications } from './ui/hud';
 import { CombatSystem } from './systems/combat';
 import { Controls } from './systems/controls';
@@ -91,6 +93,7 @@ export class Game {
   readonly menus: Menus;
   readonly debug: DebugPanel | null;
   readonly tutorialPanel: TutorialPanel;
+  readonly touch: TouchControls;
   readonly settings: Settings = loadSettings();
   /** Oynanış kaydı: varsayılan kapalı, yalnızca gözlem alır (oyun durumunu etkilemez). */
   readonly telemetry = new TelemetryRecorder(this.storage);
@@ -120,6 +123,7 @@ export class Game {
   borderDepth = 0;
   fxTimer = 0;
   frameCount = 0;
+  private touchVis = false;
   tutorial: TutorialState | null = null;
   shotsFired = 0;
   portVisits = 0;
@@ -149,8 +153,19 @@ export class Game {
     this.bars = new ShipBars(ui);
     this.hud = new Hud(ui);
     this.minimap = new Minimap(this.hud.root);
+    this.touch = new TouchControls(ui, this.input, this.renderer.domElement);
+    this.input.onDeviceChange = (d) => {
+      device.touch = d === 'touch';
+      document.body.classList.toggle('is-touch', device.touch);
+    };
+    document.body.classList.toggle('is-touch', device.touch);
     this.notes = new Notifications(ui);
     this.bigMap = new BigMap(ui);
+    this.bigMap.onClose = () => {
+      if (this.mode !== 'map') return;
+      this.bigMap.hide();
+      this.mode = 'playing';
+    };
     this.portMenu = new PortMenu(ui, {
       player: () => this.ps,
       market: () => this.market,
@@ -223,6 +238,10 @@ export class Game {
       if (document.hidden) autoPause();
     });
     window.addEventListener('blur', autoPause);
+    // Telefon dik tutulunca oyun duraklar (yatay oynanır)
+    matchMedia('(orientation: portrait)').addEventListener('change', (e) => {
+      if (e.matches && device.touch && this.mode === 'playing') this.pause('Telefonu yan çevir ve devam et.');
+    });
     window.addEventListener('beforeunload', () => {
       if (this.mode !== 'menu') {
         this.save();
@@ -268,6 +287,7 @@ export class Game {
   // ---------------------------------------------------------------- oturum
 
   newGame(): void {
+    if (device.touch) enterImmersive();
     clearSave(this.storage);
     this.startSession(createNewPlayer(), null, 0, createWind(this.rng), createMarket());
     this.enterPlay();
@@ -277,6 +297,7 @@ export class Game {
   }
 
   continueGame(): void {
+    if (device.touch) enterImmersive();
     const data = loadGame(this.storage);
     if (!data) {
       this.notes.push('Kayıt bulunamadı', 'bad');
@@ -534,7 +555,7 @@ export class Game {
     // Oyuncu
     pl.savePrev();
     if (alive) {
-      const target = (this.input.isDown('KeyA') ? 1 : 0) - (this.input.isDown('KeyD') ? 1 : 0);
+      const target = this.input.steer();
       pl.rudder = moveToward(pl.rudder, target, CONFIG.sailing.rudderRate * dt);
       stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt);
       this.borderDepth = applyWorldBounds(pl.kin, dt);
@@ -714,6 +735,12 @@ export class Game {
         hint: this.mode === 'playing' ? this.port.hint : '',
         god: this.god,
       });
+      this.touch.update({
+        reloadPort: 1 - pl.reload.port / pl.reloadSec,
+        reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
+        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.reopenPort ? 'Liman' : null,
+        ammo: '',
+      });
       if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.yaw } });
 
       // Hasar almış veya teslim olmuş düşmanların can çubukları
@@ -755,6 +782,12 @@ export class Game {
       });
       if (this.tutorial.done) this.endTutorial();
       else if (advanced) this.showTutorialStep();
+    }
+
+    const touchVis = device.touch && this.mode === 'playing';
+    if (touchVis !== this.touchVis) {
+      this.touchVis = touchVis;
+      this.touch.setVisible(touchVis);
     }
 
     this.renderer.render(this.scene, this.cam.camera);

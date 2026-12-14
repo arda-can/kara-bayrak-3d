@@ -1,3 +1,4 @@
+import { k } from '../ui/device';
 import { updateEnemy, type AiWorld } from '../ai/enemyController';
 import { pickWaypoint } from '../ai/spawnRules';
 import { CONFIG } from '../data/config';
@@ -120,7 +121,7 @@ export class CombatSystem {
       fire: (e, side, off) => this.fire(e, side, off, false),
       onSurrender: (e) => {
         e.showWhiteFlag();
-        g.notes.push(`${e.def.name} teslim oldu! Yanaş ve F ile borda et`, 'good');
+        g.notes.push(k(`${e.def.name} teslim oldu! Yanaş ve F ile borda et`, `${e.def.name} teslim oldu! Yanaş ve yağmala`), 'good');
       },
     };
 
