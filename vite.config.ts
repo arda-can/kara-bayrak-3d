@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // CI makineleri yavaş: dünya kurulumu (kara maskesi) birkaç saniye sürebilir
+    testTimeout: 30000,
   },
 });
