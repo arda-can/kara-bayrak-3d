@@ -5,7 +5,7 @@
 ## Kısa cevap
 
 - **Arkadaşlarına link olarak paylaşmaya hazır.** Adalarda sıkışma düzeldi, bütün testler geçiyor.
-- **Google Play'e henüz hazır değil.** Oyunda en büyük eksik ses: hiç müzik ve efekt yok. Play tarafında da senin yapman gereken hesap ve test adımları var. Bunlardan biri en az 14 gün sürüyor (bölüm 4).
+- **Google Play'e henüz hazır değil.** Top, isabet ve su sesleri eklendi (bölüm 6), ama müzik ve ortam sesi (dalga, rüzgâr) hâlâ yok. Play tarafında da senin yapman gereken hesap ve test adımları var. Bunlardan biri en az 14 gün sürüyor (bölüm 4).
 
 ## 1. Adalarda sıkışma (İzmir, Sakız, Midilli, Kiklad)
 
@@ -106,7 +106,7 @@ Bot her gemiyle 4 farklı oyun oynadı, her biri 15 dakika (toplam 60 dakika).
 
 | Öncelik | Eksik | Neden önemli |
 |---|---|---|
-| 1 | **Ses yok** (müzik, top, dalga, rüzgâr, liman sesi) | Oyuncu ilk dakikada fark eder. Play yorumlarında en çok eleştirilecek şey olur. Ses dosyası gerekmeden tarayıcının ses sentezi ile yapılabilir. |
+| 1 | **Müzik ve ortam sesi yok** (dalga, rüzgâr, liman). Top, isabet ve su sesleri eklendi | Sessiz seyir uzun yolculuklarda boş hissettirir. Play yorumlarında eleştirilir. |
 | 2 | Yalnızca Türkçe | Play'de kitleyi çok daraltır. İngilizce eklemek orta büyüklükte bir iş. |
 | 3 | Kayıt yalnızca telefonda | Tarayıcı verisi silinince ya da telefon değişince kayıt gider. Bulut kaydı için sunucu ya da Google girişi gerekir. |
 | 4 | Hata bildirimi yok | Başkasının telefonunda oyun çökerse haberin olmaz. |
@@ -133,7 +133,20 @@ Adım adım anlatım [google-play.md](google-play.md) dosyasında.
 
 1. **Hemen:** linki arkadaşlarına gönder. Özellikle Ege'de büyük gemiyle oynayıp sıkışma olup olmadığını söylesinler.
 2. **Paralel:** Play hesabını aç ve kapalı testi başlat. 14 günlük süre bu arada işlesin.
-3. **Sıradaki geliştirme:** ses. Sonra, istersen İngilizce.
+3. **Sıradaki geliştirme:** müzik ve dalga/rüzgâr sesi. Sonra, istersen İngilizce.
+
+## 6. Top sesleri (ek)
+
+Ses dosyası yok: bütün sesler oyunun içinde, Web Audio ile o anda üretiliyor. Oyunun boyutu değişmedi.
+
+- **Top atışı:** her top ayrı patlar, borda ateşi sırayla gürler. Her atış biraz farklı duyulur.
+- **İsabet:** güllenin gemiye çarpması tahta çatırtısı ve tok bir vuruşla duyulur. Karaya düşen gülle boğuk bir "güm" çıkarır.
+- **Su:** ıskalanan gülle suya düşünce sıçrama sesi çıkar. Batan gemi büyük bir sıçrama yapar.
+- **Uzaklık ve yön:** uzaktaki düşman topları kısık ve boğuk duyulur, 1.100 birimden ötesi hiç duyulmaz. Ses kameraya göre sağdan ya da soldan gelir.
+- **Seviye:** ses ayarı %70'teyken yakın topun tepe seviyesi tam ölçeğin %30'u. Bir sıkıştırıcı, birçok top aynı anda patlayınca sesin patlamasını önler.
+- **Telefonu yormaz:** aynı anda en çok 12 ses çalar (oyuncunun topları için 16).
+- **Ayarlar → Ses seviyesi:** kaydırıcı artık çalışıyor. Bırakınca örnek bir top sesi çalar. 0'a çekince ses kapanır.
+- **Tarayıcı kuralı:** ses ilk dokunuşta ya da tuşa basınca açılır. Uygulama arka plana alınınca ses durur.
 
 ## Kaynaklar
 

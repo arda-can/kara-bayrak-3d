@@ -136,6 +136,7 @@ export class CombatSystem {
     g.deed(e, 'sink');
     g.gainNam(e.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
     g.effects.splash(e.kin.x, e.kin.z, 2);
+    g.sfx.splash(e.kin.x, e.kin.z, 3);
     let crates = 0;
     if (!e.plundered) {
       for (const loot of splitIntoCrates(sinkLoot(e.loot), CONFIG.loot.crateCount, g.rng)) {
@@ -237,6 +238,7 @@ export class CombatSystem {
         b.fired = true;
         const sp = Math.hypot(b.vx, b.vz) || 1;
         g.effects.muzzle(b.x, b.y, b.z, b.vx / sp, b.vz / sp);
+        g.sfx.cannon(b.x, b.z, b.fromPlayer);
       }
       b.savePrev();
       stepBall(b, dt);
@@ -259,6 +261,7 @@ export class CombatSystem {
           if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), hull);
           this.noteDamage(e, hull, false);
           g.effects.hit(b.x, Math.max(2, b.y), b.z);
+          g.sfx.hit(b.x, b.z);
           b.dead = true;
           if (e.hp <= 0) this.sinkEnemy(e);
           break;
@@ -279,6 +282,7 @@ export class CombatSystem {
           this.noteDamage(pl, hull, true);
         }
         g.effects.hit(b.x, Math.max(2, b.y), b.z);
+        g.sfx.hit(b.x, b.z);
         g.cam.addShake(1.4);
         b.dead = true;
         if (pl.hp <= 0) g.die();
@@ -288,12 +292,14 @@ export class CombatSystem {
         // Karaya çarpan gülle toz kaldırır; kaleye düşerse hasar verir
         if (b.y < 200 && coastDist(b.x, b.z) > -2 && b.y <= terrainHeight(b.x, b.z) + 0.5) {
           g.effects.smoke(b.x, Math.max(3, b.y), b.z, 0xcbb98a);
+          g.sfx.thud(b.x, b.z);
           if (b.fromPlayer && g.coast.ballHitLand(b.x, b.z, b.damage * AMMO[b.ammo].hull)) g.effects.hit(b.x, Math.max(3, b.y), b.z);
           b.dead = true;
         }
       }
       if (!b.dead && b.y <= waveHeight(b.x, b.z, g.waveTime) * 0.7) {
         g.effects.splash(b.x, b.z);
+        g.sfx.splash(b.x, b.z);
         b.dead = true;
       }
       if (b.dead) anyDead = true;

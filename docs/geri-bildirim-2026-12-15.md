@@ -79,3 +79,4 @@ Yeni sürüm (büyük şehirler + yeni deniz):
 |---|---|---|
 | 28 | Adalarda (İzmir, Sakız, Midilli…) gemi sıkışıyor, yürümüyor | Düzeltildi: gövde baştan kıça üç çemberle çarpışıyor; kıyıya sürterken hız korunuyor; karaya değince güçlü dümen; 2,5 sn ilerleyemeyen gemi için sıkışma kurtarması. Büyük Kalyon Ege'de 30/40 yolculuktan 40/40'a çıktı. Rapor: [yayina-hazirlik-2026-12-15.md](yayina-hazirlik-2026-12-15.md) |
 | 29 | Başka bir şey kaldı mı, paylaşılmaya uygun mu? | Aynı raporda: link olarak paylaşmaya hazır; Play için ses ve Play Console adımları (12 kişi × 14 gün kapalı test, hedef API 36) kaldı |
+| 30 | Top atınca hafif top sesleri | Yapıldı: top, isabet, karaya düşme ve su sıçraması sesleri (dosyasız, Web Audio). Uzak ses kısık ve boğuk, sağ/sol yönlü. Ayarlar'da ses seviyesi çalışıyor |

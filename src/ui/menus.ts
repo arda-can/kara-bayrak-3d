@@ -2,7 +2,7 @@ import { DEFAULT_QUALITY, RESOLUTION_CHOICES, parseQuality, type QualitySettings
 import { button, el } from './dom';
 
 export interface Settings {
-  /** Ses seviyesi (0-1). Ses sistemi henüz yok; ayar yeri hazır. */
+  /** Ses seviyesi (0-1): top, isabet ve su sesleri. */
   volume: number;
   /** Fare tekerleği yakınlaştırma hassasiyeti. */
   cameraSensitivity: number;
@@ -59,6 +59,8 @@ export interface MenuApi {
     exportJson(): string;
     clear(): void;
   };
+  /** Ses seviyesi değişti: örnek top sesi çal. */
+  previewSound(): void;
   /** Kalite ayarı değişti: çizimi hemen güncelle. */
   qualityChanged(): void;
   hasSave(): boolean;
@@ -156,7 +158,7 @@ export class Menus {
       const s = this.api.settings;
       let confirmDelete = false;
       el('h1', 'title small', 'Ayarlar', p);
-      const slider = (label: string, min: number, max: number, step: number, value: number, set: (v: number) => void, show: (v: number) => string, disabled = false) => {
+      const slider = (label: string, min: number, max: number, step: number, value: number, set: (v: number) => void, show: (v: number) => string, disabled = false): HTMLInputElement => {
         const row = el('label', 'setting', undefined, p);
         el('span', undefined, label, row);
         const input = el('input', undefined, undefined, row);
@@ -174,10 +176,10 @@ export class Menus {
           out.textContent = show(v);
           saveSettings(s);
         });
+        return input;
       };
-      // Ses sistemi henüz yok: kaydırıcı çalışıyormuş gibi görünmesin diye devre dışı.
-      slider('Ses seviyesi', 0, 1, 0.05, s.volume, (v) => (s.volume = v), (v) => `%${Math.round(v * 100)}`, true);
-      el('div', 'dim center', 'Oyunda henüz ses yok.', p);
+      // Bırakınca örnek bir top sesi çalar: seviye hemen duyulsun
+      slider('Ses seviyesi', 0, 1, 0.05, s.volume, (v) => (s.volume = v), (v) => (v > 0 ? `%${Math.round(v * 100)}` : 'Kapalı')).addEventListener('change', () => this.api.previewSound());
       slider('Yakınlaştırma hassasiyeti', 0.2, 3, 0.1, s.cameraSensitivity, (v) => (s.cameraSensitivity = v), (v) => `x${v.toFixed(1)}`);
       // Grafik: çözünürlük (otomatik = piksel bütçesi) ve gölge. Anında uygulanır.
       const choice = <T extends string | number | boolean>(label: string, hint: string, options: readonly [T, string][], current: T, pick: (v: T) => void) => {

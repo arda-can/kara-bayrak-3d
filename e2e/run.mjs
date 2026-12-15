@@ -346,7 +346,14 @@ scenario('kalite ayarları: çözünürlük ve gölge', async ({ browser }) => {
   const s0 = await state();
   check('otomatik: 1920x1080 @2 ekranda piksel oranı bütçeye iner (~1,12)', Math.abs(s0.ratio - 1.12) < 0.02 && s0.shadow === true, `oran ${s0.ratio.toFixed(2)}`);
   await openSettings();
-  check('ses kaydırıcısı devre dışı (ses yok)', await ev(page, () => document.querySelector('.setting.disabled input')?.disabled === true));
+  // Ses: ilk gerçek dokunuşla açılır (tarayıcı kuralı), kaydırıcı çalışır (0 = kapalı)
+  await page.mouse.click(4, 4);
+  await sleep(200);
+  const vol = await ev(page, () => {
+    const input = document.querySelector('.setting input[type=range]');
+    return { enabled: !!input && !input.disabled, running: window.game.sfx.running };
+  });
+  check('ses kaydırıcısı açık ve ses ilk tıklamadan sonra çalışıyor', vol.enabled && vol.running, JSON.stringify(vol));
   await clickText(page, '.choice-group .btn', '%50');
   const s1 = await state();
   check('%50: piksel oranı 1,0', Math.abs(s1.ratio - 1) < 0.01, `oran ${s1.ratio.toFixed(2)}`);

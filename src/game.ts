@@ -24,6 +24,7 @@ import { AMMO, merchantsFear, namLevel, namTitle } from './logic/crew';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
 import { FixedLoop } from './loop';
 import { FollowCamera } from './render/camera';
+import { Sfx } from './audio/sfx';
 import { Effects } from './render/effects';
 import { pixelRatioFor } from './render/quality';
 import { buildBroadsideGuide, type BroadsideGuide } from './render/shipModel';
@@ -117,6 +118,11 @@ export class Game {
   readonly settings: Settings = loadSettings();
   /** Oynanış kaydı: varsayılan kapalı, yalnızca gözlem alır (oyun durumunu etkilemez). */
   readonly telemetry = new TelemetryRecorder(this.storage);
+  /** Ses efektleri: dinleyen oyuncunun gemisi, yön kameranın bakışı. */
+  readonly sfx = new Sfx(
+    () => this.settings.volume,
+    () => (this.player ? { x: this.player.kin.x, z: this.player.kin.z, yaw: this.cam.viewYaw } : { x: 0, z: 0, yaw: 0 }),
+  );
 
   // Sistemler: Game bunları koordine eder
   readonly combat = new CombatSystem(this);
@@ -234,6 +240,10 @@ export class Game {
       settings: this.settings,
       debug: this.debugEnabled,
       qualityChanged: () => this.applyQuality(),
+      previewSound: () => {
+        const p = this.player?.kin ?? { x: 0, z: 0, heading: 0 };
+        this.sfx.cannon(p.x + Math.sin(p.heading + Math.PI / 2) * 10, p.z + Math.cos(p.heading + Math.PI / 2) * 10, true);
+      },
       telemetry: {
         enabled: () => this.telemetry.enabled,
         set: (on) => {
