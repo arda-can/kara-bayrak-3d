@@ -117,7 +117,7 @@ interface Raw {
 
 const RAW: Raw[] = [
   // --- Berberi Kıyısı ve korsan yuvaları
-  { id: 'cezayir', name: 'Cezayir', lon: 3.06, lat: 36.78, style: 'maghreb', owner: 'ottoman', safeHarbor: true, ...YARD(['kayik', 'kalyata', 'brigantine', 'sebek']), repairCostPerHp: 2, prices: PR.maghreb, description: 'Reislerin limanı. Barbaros\'un eski üssü; korsana kapısı hep açık.' },
+  { id: 'cezayir', name: 'Cezayir', lon: 3.06, lat: 36.78, style: 'maghreb', owner: 'ottoman', safeHarbor: true, ...YARD(['kayik', 'feluka', 'kalyata', 'brigantine', 'sebek', 'polaka']), repairCostPerHp: 2, prices: PR.maghreb, description: 'Reislerin limanı. Barbaros\'un eski üssü; korsana kapısı hep açık.' },
   { id: 'cerbe', name: 'Cerbe', lon: 10.86, lat: 33.87, style: 'maghreb', owner: 'corsair', safeHarbor: true, services: MARKET, prices: PR.maghreb, description: 'Turgut Reis\'in yuvası; sığ lagün ve hurmalıklar.' },
   { id: 'tetuan', name: 'Tetuan', lon: -5.37, lat: 35.57, style: 'maghreb', owner: 'morocco', safeHarbor: true, services: { shipyard: false, market: true, tavern: true, repair: true, blackMarket: true, bribe: true }, prices: PR.black, description: 'Kara pazar ve rüşvet. Cebelitarık\'ın karşısında korsan yatağı.' },
   { id: 'tunus', name: 'Tunus', lon: 10.3, lat: 36.82, style: 'maghreb', owner: 'tunis', services: MARKET, prices: PR.maghreb, description: 'Halkulvad kalesi 1535\'ten beri İspanyol elinde; şehir Hafsi beyinin.' },
@@ -128,32 +128,32 @@ const RAW: Raw[] = [
   { id: 'kemikResifi', name: 'Kerkenez Sığlıkları', lon: 11.25, lat: 34.75, style: 'cove', owner: 'none', hidden: true, phase: 3, services: { shipyard: false, market: false, tavern: false, repair: false }, prices: null, description: 'Batık gemilerle dolu sığlıklar. Hazine haritasıyla bulunur.' },
 
   // --- Batı: Portekiz ve İspanya
-  { id: 'lizbon', name: 'Lizbon', lon: -9.14, lat: 38.7, style: 'iberian', owner: 'portugal', ...YARD(['pinas', 'carrack', 'galleon'], 4), repairCostPerHp: 3, prices: PR.iberia, description: 'Hint baharatının Avrupa kapısı. Zengin, iyi korunan liman.' },
+  { id: 'lizbon', name: 'Lizbon', lon: -9.14, lat: 38.7, style: 'iberian', owner: 'portugal', ...YARD(['karavela', 'pinas', 'carrack', 'galleon'], 4), repairCostPerHp: 3, prices: PR.iberia, description: 'Hint baharatının Avrupa kapısı. Zengin, iyi korunan liman.' },
   { id: 'lagos', name: 'Lagos', lon: -8.67, lat: 37.1, style: 'iberian', owner: 'portugal', services: SMALL, prices: PR.iberia, description: 'Algarve kıyısında balıkçı ve kâşif limanı.' },
   { id: 'kadis', name: 'Kadis', lon: -6.29, lat: 36.53, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'Yeni Dünya filolarının çıkış limanı.' },
   { id: 'cebelitarik', name: 'Cebelitarık', lon: -5.35, lat: 36.14, style: 'fortress', owner: 'spain', services: SMALL, prices: PR.iberia, description: 'Boğazın bekçisi kaya.' },
   { id: 'tanca', name: 'Tanca', lon: -5.81, lat: 35.79, style: 'fortress', owner: 'portugal', services: SMALL, prices: PR.iberia, description: 'Portekiz\'in Afrika kıyısındaki kalesi.' },
   { id: 'malaga', name: 'Malaga', lon: -4.42, lat: 36.71, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'Şarap ve kuru üzüm limanı.' },
-  { id: 'kartagena', name: 'Kartagena', lon: -0.98, lat: 37.59, style: 'iberian', owner: 'spain', ...YARD(['brigantine', 'pinas', 'kadirga']), repairCostPerHp: 2, prices: PR.iberia, description: 'İspanya kadırgalarının üssü.' },
+  { id: 'kartagena', name: 'Kartagena', lon: -0.98, lat: 37.59, style: 'iberian', owner: 'spain', ...YARD(['brigantine', 'karavela', 'pinas', 'kadirga']), repairCostPerHp: 2, prices: PR.iberia, description: 'İspanya kadırgalarının üssü.' },
   { id: 'valensiya', name: 'Valensiya', lon: -0.31, lat: 39.46, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.iberia, description: 'İpek ve şeker işliklerinin şehri.' },
-  { id: 'barselona', name: 'Barselona', lon: 2.18, lat: 41.38, style: 'iberian', owner: 'spain', ...YARD(['tartane', 'brigantine', 'corvette']), repairCostPerHp: 2, prices: PR.iberia, description: 'Katalan tersanesi ve tüccarları.' },
+  { id: 'barselona', name: 'Barselona', lon: 2.18, lat: 41.38, style: 'iberian', owner: 'spain', ...YARD(['tartane', 'feluka', 'brigantine', 'corvette']), repairCostPerHp: 2, prices: PR.iberia, description: 'Katalan tersanesi ve tüccarları.' },
   { id: 'mayorka', name: 'Mayorka', lon: 2.64, lat: 39.56, style: 'iberian', owner: 'spain', services: SMALL, prices: PR.iberia, description: 'Balear adalarının başkenti; korsan baskınlarına alışık.' },
 
   // --- Fransa, Ceneviz, Tiren
   { id: 'marsilya', name: 'Marsilya', lon: 5.36, lat: 43.29, style: 'italian', owner: 'france', services: MARKET, prices: PR.italy, description: 'Fransa\'nın Akdeniz kapısı; Osmanlı dostu.' },
-  { id: 'tulon', name: 'Tulon', lon: 5.93, lat: 43.11, style: 'italian', owner: 'france', ...YARD(['tartane', 'corvette', 'frigate']), repairCostPerHp: 2, prices: PR.italy, description: 'Fransız donanma limanı.' },
+  { id: 'tulon', name: 'Tulon', lon: 5.93, lat: 43.11, style: 'italian', owner: 'france', ...YARD(['tartane', 'corvette', 'polaka', 'frigate']), repairCostPerHp: 2, prices: PR.italy, description: 'Fransız donanma limanı.' },
   { id: 'cenova', name: 'Cenova', lon: 8.93, lat: 44.4, style: 'italian', owner: 'genoa', ...YARD(['pinas', 'carrack', 'galleon'], 4), repairCostPerHp: 3, prices: PR.italy, description: 'Andrea Doria\'nın şehri; bankacılar ve kadırgalar.' },
   { id: 'livorno', name: 'Livorno', lon: 10.31, lat: 43.55, style: 'italian', owner: 'papal', services: SMALL, prices: PR.italy, description: 'Toskana\'nın küçük ama hareketli limanı.' },
   { id: 'aceccio', name: 'Aceccio', lon: 8.74, lat: 41.92, style: 'italian', owner: 'genoa', services: SMALL, prices: PR.italy, description: 'Korsika\'nın Ceneviz kasabası.' },
   { id: 'kalyari', name: 'Kalyari', lon: 9.11, lat: 39.21, style: 'iberian', owner: 'spain', services: MARKET, prices: PR.italy, description: 'Sardinya\'nın kale şehri.' },
   { id: 'ostia', name: 'Ostia (Roma)', lon: 12.25, lat: 41.73, style: 'fortress', owner: 'papal', services: SMALL, prices: PR.italy, closedAtReputation: 3, description: 'Roma\'nın deniz kapısı. Papalık kalesi kıyıyı korur.' },
-  { id: 'napoli', name: 'Napoli', lon: 14.26, lat: 40.84, style: 'italian', owner: 'spain', ...YARD(['corvette', 'kadirga', 'frigate']), repairCostPerHp: 2, prices: PR.italy, description: 'İspanya krallığının en büyük şehri.' },
+  { id: 'napoli', name: 'Napoli', lon: 14.26, lat: 40.84, style: 'italian', owner: 'spain', ...YARD(['corvette', 'polaka', 'kadirga', 'frigate', 'barca']), repairCostPerHp: 2, prices: PR.italy, description: 'İspanya krallığının en büyük şehri.' },
   { id: 'palermo', name: 'Palermo', lon: 13.37, lat: 38.13, style: 'italian', owner: 'spain', services: MARKET, prices: PR.italy, description: 'Sicilya\'nın buğday ambarı.' },
-  { id: 'mesina', name: 'Mesina', lon: 15.56, lat: 38.19, style: 'italian', owner: 'spain', ...YARD(['kayik', 'kalyata', 'corvette']), repairCostPerHp: 2, prices: PR.italy, description: 'Boğazdaki ipek ve kadırga limanı.' },
+  { id: 'mesina', name: 'Mesina', lon: 15.56, lat: 38.19, style: 'italian', owner: 'spain', ...YARD(['kayik', 'feluka', 'kalyata', 'corvette']), repairCostPerHp: 2, prices: PR.italy, description: 'Boğazdaki ipek ve kadırga limanı.' },
   { id: 'malta', name: 'Malta', lon: 14.52, lat: 35.9, style: 'fortress', owner: 'malta', services: { shipyard: false, market: false, tavern: false, repair: true, shipSales: ['galleon'] }, prices: null, closedAtReputation: 3, description: 'Şövalyelerin adası. Ünün yüksekse toplar seni karşılar.' },
 
   // --- Adriyatik
-  { id: 'venedik', name: 'Venedik', lon: 12.36, lat: 45.42, style: 'italian', owner: 'venice', ...YARD(['kadirga', 'frigate', 'galleon', 'manowar'], 4), repairCostPerHp: 3, prices: PR.italy, description: 'Arsenale\'nin şehri; Doğu ticaretinin efendisi.' },
+  { id: 'venedik', name: 'Venedik', lon: 12.36, lat: 45.42, style: 'italian', owner: 'venice', ...YARD(['karavela', 'kadirga', 'frigate', 'galleon', 'manowar'], 4), repairCostPerHp: 3, prices: PR.italy, description: 'Arsenale\'nin şehri; Doğu ticaretinin efendisi.' },
   { id: 'ankona', name: 'Ankona', lon: 13.52, lat: 43.63, style: 'italian', owner: 'papal', services: MARKET, prices: PR.italy, description: 'Papalığın Adriyatik limanı.' },
   { id: 'senj', name: 'Senj', lon: 14.9, lat: 44.99, style: 'fortress', owner: 'corsair', safeHarbor: true, services: MARKET, prices: PR.adriatic, description: 'Uskokların kale-yuvası; bora rüzgârı sert eser.' },
   { id: 'ragusa', name: 'Ragusa', lon: 18.09, lat: 42.64, style: 'italian', owner: 'ragusa', services: MARKET, prices: PR.adriatic, description: 'Tarafsız tüccar cumhuriyeti; herkesle ticaret yapar.' },
@@ -170,13 +170,13 @@ const RAW: Raw[] = [
   { id: 'midilli', name: 'Midilli', lon: 26.56, lat: 39.1, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.greek, description: 'Barbaros kardeşlerin doğduğu ada.' },
   { id: 'rodos', name: 'Rodos', lon: 28.23, lat: 36.45, style: 'fortress', owner: 'ottoman', services: MARKET, prices: PR.levant, description: '1522\'de Osmanlı\'ya geçen şövalye kalesi.' },
   { id: 'selanik', name: 'Selanik', lon: 22.94, lat: 40.63, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Yün ve kumaş pazarı.' },
-  { id: 'gelibolu', name: 'Gelibolu', lon: 26.66, lat: 40.415, anchor: [26.71, 40.385], style: 'ottoman', owner: 'ottoman', ...YARD(['kayik', 'kalyata', 'sebek', 'kadirga']), repairCostPerHp: 2, prices: PR.levant, description: 'Boğazın Osmanlı tersanesi.' },
-  { id: 'istanbul', name: 'İstanbul', lon: 28.97, lat: 41.01, style: 'ottoman', owner: 'ottoman', ...YARD(['kadirga', 'frigate', 'galleon', 'bastarda', 'flagship'], 5), repairCostPerHp: 2, prices: PR.levant, description: 'Tersane-i Amire: 4. ve 5. seviye geliştirmeler burada.' },
+  { id: 'gelibolu', name: 'Gelibolu', lon: 26.66, lat: 40.415, anchor: [26.71, 40.385], style: 'ottoman', owner: 'ottoman', ...YARD(['kayik', 'kalyata', 'sebek', 'kadirga', 'barca']), repairCostPerHp: 2, prices: PR.levant, description: 'Boğazın Osmanlı tersanesi.' },
+  { id: 'istanbul', name: 'İstanbul', lon: 28.97, lat: 41.01, style: 'ottoman', owner: 'ottoman', ...YARD(['kadirga', 'frigate', 'galleon', 'barca', 'bastarda', 'kapudane', 'flagship'], 5), repairCostPerHp: 2, prices: PR.levant, description: 'Tersane-i Amire: 4. ve 5. seviye geliştirmeler burada.' },
   { id: 'izmir', name: 'İzmir', lon: 27.14, lat: 38.42, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Anadolu\'nun pamuk ve incir limanı.' },
 
   // --- Doğu Akdeniz
   { id: 'antalya', name: 'Antalya', lon: 30.7, lat: 36.88, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.levant, description: 'Kayalıklar üstünde eski liman.' },
-  { id: 'alaiye', name: 'Alaiye', lon: 32.0, lat: 36.54, style: 'fortress', owner: 'ottoman', ...YARD(['kayik', 'tartane', 'kalyata']), repairCostPerHp: 2, prices: PR.levant, description: 'Selçuklu tersanesi ve kızıl kule.' },
+  { id: 'alaiye', name: 'Alaiye', lon: 32.0, lat: 36.54, style: 'fortress', owner: 'ottoman', ...YARD(['kayik', 'tartane', 'feluka', 'kalyata']), repairCostPerHp: 2, prices: PR.levant, description: 'Selçuklu tersanesi ve kızıl kule.' },
   { id: 'magosa', name: 'Magosa', lon: 33.94, lat: 35.12, style: 'italian', owner: 'venice', services: MARKET, prices: PR.levant, description: 'Kıbrıs\'ın Venedik kalesi; şeker ve pamuk.' },
   { id: 'beyrut', name: 'Beyrut', lon: 35.5, lat: 33.9, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.egypt, description: 'Şam ipeğinin limanı.' },
   { id: 'iskenderiye', name: 'İskenderiye', lon: 29.9, lat: 31.2, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.egypt, description: 'Kızıldeniz baharatı burada ucuz; ipek pahalı satılır.' },

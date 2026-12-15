@@ -12,6 +12,7 @@ import {
   RAID_SECONDS, canRaidAgain, fortShotVy, fortSilenced, fortSpec, raidParty, resolveRaid, type FortSpec,
 } from '../logic/raid';
 import { terrainHeight } from '../world/land';
+import { TOWN_RADIUS, townCenter, townSize } from '../world/townPlan';
 import { describeGoods, fmt } from '../ui/dom';
 import { k } from '../ui/device';
 import type { BarEntry } from '../ui/shipBars';
@@ -30,6 +31,12 @@ interface Fort {
   provoked: boolean;
   /** Dost kaleye kaza kurşunu: ilk isabette yalnızca uyarı verilir (oyun zamanı, sn). */
   warnedAt: number;
+  /** Şehrin merkezi ve yarıçapı: şehre düşen her gülle savunmaya hasar verir. */
+  cx: number;
+  cz: number;
+  cr: number;
+  /** Yangın dumanı zamanlayıcısı (hasarlı ya da susturulmuş şehir tüter). */
+  smokeT: number;
 }
 
 interface Raid {
@@ -56,7 +63,11 @@ export class CoastSystem {
       if (!spec) continue;
       const x = isl.townX;
       const z = isl.townZ;
-      this.forts.push({ id: id++, isl, spec, x, z, y: Math.max(4, terrainHeight(x, z)) + 9, hp: spec.hp, reload: 2, provoked: false, warnedAt: -1e9 });
+      const c = townCenter(isl);
+      this.forts.push({
+        id: id++, isl, spec, x, z, y: Math.max(4, terrainHeight(x, z)) + 9, hp: spec.hp, reload: 2, provoked: false, warnedAt: -1e9,
+        cx: c.x, cz: c.z, cr: TOWN_RADIUS[townSize(isl)] * 1.05, smokeT: 0,
+      });
     }
   }
 
@@ -93,10 +104,10 @@ export class CoastSystem {
     return raidParty(g.player.crew) >= 4;
   }
 
-  /** Oyuncu güllesi karaya düştü: yakındaki kaleye hasar. */
+  /** Oyuncu güllesi karaya düştü: kaleye ya da şehrin içine düştüyse savunmaya hasar. */
   ballHitLand(x: number, z: number, damage: number): boolean {
     for (const f of this.forts) {
-      if (dist(x, z, f.x, f.z) > 70) continue;
+      if (dist(x, z, f.x, f.z) > 90 && dist(x, z, f.cx, f.cz) > f.cr) continue;
       if (this.isSilenced(f)) return false;
       if (!this.hostile(f) && this.g.timeSec - f.warnedAt > 60) {
         // Dost/tarafsız kale: ilk isabet uyarıdır (yanlışlıkla ateş edilince hemen savaş çıkmasın)
@@ -124,6 +135,7 @@ export class CoastSystem {
     g.ps.raids.silenced[f.isl.id] = this.day;
     g.effects.smoke(f.x, f.y + 6, f.z, 0x3a3a3a);
     g.effects.hit(f.x, f.y, f.z);
+    for (let i = 0; i < 6; i++) this.cityFire(f);
     g.notes.push(`${f.isl.name} kalesi sustu! Askerlerini göndermenin tam zamanı`, 'good');
     g.gainNam(NAM_GAIN.sinkArmed);
     this.ownerDeed(f.isl, 'sink');
@@ -154,6 +166,15 @@ export class CoastSystem {
     const day = this.day;
 
     for (const f of this.forts) {
+      // Hasarlı ya da susturulmuş şehir, oyuncu yakındayken tüter
+      const hurt = f.hp < f.spec.hp * 0.75 || this.isSilenced(f);
+      if (hurt && dist(f.cx, f.cz, pl.kin.x, pl.kin.z) < 2200) {
+        f.smokeT -= dt;
+        if (f.smokeT <= 0) {
+          f.smokeT = this.isSilenced(f) ? 0.5 : 1.2;
+          this.cityFire(f);
+        }
+      }
       if (this.isSilenced(f)) continue;
       if (f.hp <= 0) f.hp = f.spec.hp; // susturma süresi bitti: onarıldı
       if (!alive || g.mode !== 'playing' || g.timeSec < g.graceUntil || !this.hostile(f)) continue;
@@ -227,6 +248,17 @@ export class CoastSystem {
       g.scene.add(b.mesh);
       g.balls.push(b);
     }
+  }
+
+  /** Şehrin rastgele bir yerinden kara duman yükselir. */
+  private cityFire(f: Fort): void {
+    const g = this.g;
+    const a = g.rng() * Math.PI * 2;
+    const r = Math.sqrt(g.rng()) * f.cr * 0.7;
+    const x = f.cx + Math.sin(a) * r;
+    const z = f.cz + Math.cos(a) * r;
+    if (terrainHeight(x, z) <= 0) return;
+    g.effects.smoke(x, terrainHeight(x, z) + 8, z, g.rng() < 0.3 ? 0x5a3a22 : 0x2e2b28);
   }
 
   /** Hasar almış kalelerin çubukları. */

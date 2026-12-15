@@ -60,3 +60,15 @@ Yeni sürüm (büyük şehirler + yeni deniz):
 | 18 | Altın satın alma bölümü (5.000 / 10.000 altın…) | Yapıldı: "Hazine" sekmesi; gerçek ödeme Google Play sürümünde (Play Console'da ürün açılmalı) |
 | 19 | Ekonomiyi zorlaştır, gemi fiyatları artsın mı, analiz raporu | Rapor: [ekonomi-analizi-2026-12-15.md](ekonomi-analizi-2026-12-15.md). Fiyatlar aynı kaldı; günlük tayfa ücreti eklendi |
 | 20 | Botla oyna, saçma şeyleri bul ve düzelt | Rapor aynı dosyada (bölüm 4–5) |
+
+## Üçüncü tur istekleri (Büyük Kalyon aldıktan sonra)
+
+| # | İstek | Durum |
+|---|---|---|
+| 21 | En büyük gemi çok yavaş, dönmüyor, %37 rüzgârda ilerlemiyor | Düzeltildi: hız tablosu sıkıştı (en yavaş gemi şalupanın %81'i), karşı rüzgâr 0,35 → 0,45, kamera büyük gemide daha yakın, kürekliler karşı rüzgârda kürekle yürür. Rapor: [gemi-hizlari-2026-12-15.md](gemi-hizlari-2026-12-15.md) |
+| 22 | İstanbul'u topa tutuyorum, hasar almıyor | Düzeltildi: şehrin içine düşen her gülle kaleye işler, başkent kalesi güçlü, şehir tüter |
+| 23 | İlişki kötü olduğu için atölye kuramadım | "Hediye" eklendi: +10 ilişki, fiyat ilişkiye göre |
+| 24 | Tüccar teslimi %45 kolay, %70 olsun | Yapıldı: %70 hasarda teslim |
+| 25 | Daha çok gemi | 5 yeni gemi (Akıncı kolu, latin yelken) + 4 yeni düşman tipi + daha kalabalık deniz |
+| 26 | Şehirler daha güzel olsun | Demirli büyük gemiler, tarlalar, bağlar, yel değirmenleri |
+| 27 | Botla analiz, son inceleme | Rapor aynı dosyada (bölüm 4–5) |

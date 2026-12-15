@@ -85,12 +85,12 @@ describe('düşman durum makinesi', () => {
 describe('doğma kuralları', () => {
   const islands = activeIslands(1);
 
-  it('haritada aynı anda 32-44 gemi; ilerledikçe artar', () => {
+  it('haritada aynı anda 38-52 gemi; ilerledikçe artar', () => {
     expect(desiredEnemyCount(0)).toBe(CONFIG.spawn.minEnemies);
     expect(desiredEnemyCount(CONFIG.spawn.plunderPerExtraEnemy)).toBe(CONFIG.spawn.minEnemies + 1);
     expect(desiredEnemyCount(1000)).toBe(CONFIG.spawn.maxEnemies);
-    expect(CONFIG.spawn.minEnemies).toBe(32);
-    expect(CONFIG.spawn.maxEnemies).toBe(44);
+    expect(CONFIG.spawn.minEnemies).toBe(38);
+    expect(CONFIG.spawn.maxEnemies).toBe(52);
     let prev = 0;
     for (let p = 0; p < 40; p++) {
       const n = desiredEnemyCount(p);
@@ -156,7 +156,7 @@ describe('doğma kuralları', () => {
     }
   });
 
-  it('başlangıç limanının çevresine üst üste binmeden sekiz gemi yerleşir', () => {
+  it('başlangıç limanının çevresine üst üste binmeden on gemi yerleşir', () => {
     const rng = mulberry32(52);
     const occupied: { x: number; z: number }[] = [];
     for (let i = 0; i < CONFIG.spawn.nearbyEnemies; i++) {

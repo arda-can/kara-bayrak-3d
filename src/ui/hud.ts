@@ -36,6 +36,8 @@ export interface HudData {
   /** Geminin yönü (rüzgâr okunu ve kuzeyi ekrana göre döndürmek için). */
   heading: number;
   windMult: number;
+  /** Kürekçiler rüzgârdan çok yürütüyor (karşı rüzgâr, kürekli gemi). */
+  rowing?: boolean;
   /** 0..1: 1 = ateşe hazır. */
   reloadPort: number;
   reloadStarboard: number;
@@ -154,7 +156,7 @@ export class Hud {
     const hd = (d.heading * 180) / Math.PI;
     this.windArrow.style.transform = `rotate(${(hd - (d.windDir * 180) / Math.PI).toFixed(1)}deg)`;
     this.dial.style.transform = `rotate(${(hd - 180).toFixed(1)}deg)`;
-    this.text(this.windLabel, `Rüzgâr %${Math.round(d.windMult * 100)}`);
+    this.text(this.windLabel, `${d.rowing ? 'Kürek' : 'Rüzgâr'} %${Math.round(d.windMult * 100)}`);
 
     for (const side of ['port', 'starboard'] as const) {
       const v = side === 'port' ? d.reloadPort : d.reloadStarboard;

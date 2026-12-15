@@ -8,6 +8,9 @@ import { BEACH_W, coastDist, terrainHeight } from './land';
 import * as M from './medDecor';
 import { flagTexture } from '../render/flags';
 import { portOwner } from '../logic/relations';
+import { TOWN_RADIUS, townCenter, townSize, type TownSize } from './townPlan';
+
+export { townSize, type TownSize } from './townPlan';
 import type { OwnerId } from '../data/factions';
 
 /** Devletlerin bayrak renkleri. */
@@ -48,6 +51,8 @@ interface SpotOpts {
   minCoast?: number;
   maxCoast?: number;
   avoid?: { x: number; z: number; r: number }[];
+  /** Halka içinde ara (şehrin dışı: tarlalar, değirmenler). */
+  rMin?: number;
 }
 
 /** Şehir merkezinin çevresinde kurulabilir (alçak, düz, karada) noktalar. */
@@ -58,7 +63,8 @@ function* spots(cx: number, cz: number, rng: Rng, count: number, rMax: number, o
   for (let n = 0; n < count * 14 && out.length < count; n++) {
     if ((n & 63) === 63) yield;
     const a = rng() * Math.PI * 2;
-    const r = Math.sqrt(rng()) * rMax;
+    const r0 = o.rMin ?? 0;
+    const r = Math.sqrt(r0 * r0 + rng() * (rMax * rMax - r0 * r0));
     const x = cx + Math.sin(a) * r;
     const z = cz + Math.cos(a) * r;
     const d = coastDist(x, z);
@@ -73,26 +79,11 @@ function* spots(cx: number, cz: number, rng: Rng, count: number, rMax: number, o
   return out;
 }
 
-export type TownSize = 'city' | 'large' | 'town' | 'village';
-
-/** Dönemin büyük liman şehirleri: yüzlerce ev, sur, kale, fener. */
-const CITIES = new Set([
-  'istanbul', 'cezayir', 'venedik', 'tunus', 'iskenderiye', 'napoli', 'cenova', 'marsilya', 'barselona', 'lizbon',
-  'palermo', 'izmir', 'selanik', 'valensiya', 'trablus', 'ostia', 'malta', 'rodos', 'kandiye', 'beyrut',
-]);
-
-export function townSize(def: IslandDef): TownSize {
-  if (CITIES.has(def.id)) return 'city';
-  if (def.services.shipyard) return 'large';
-  if (def.services.market) return 'town';
-  return 'village';
-}
-
 const SIZES: Record<TownSize, { houses: number; r: number; gap: number; s: number }> = {
-  city: { houses: 260, r: 280, gap: 12, s: 1.25 },
-  large: { houses: 140, r: 205, gap: 12.5, s: 1.05 },
-  town: { houses: 60, r: 140, gap: 13, s: 1 },
-  village: { houses: 20, r: 85, gap: 13.5, s: 0.9 },
+  city: { houses: 260, r: TOWN_RADIUS.city, gap: 12, s: 1.25 },
+  large: { houses: 140, r: TOWN_RADIUS.large, gap: 12.5, s: 1.05 },
+  town: { houses: 60, r: TOWN_RADIUS.town, gap: 13, s: 1 },
+  village: { houses: 20, r: TOWN_RADIUS.village, gap: 13.5, s: 0.9 },
 };
 /** Ev ölçeği: gemiler büyük (40+ birim), evler yanında oyuncak gibi durmasın. */
 const HOUSE_SCALE = 1.35;
@@ -133,32 +124,12 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
   const rng = mulberry32(hashString(def.id));
   const group = new THREE.Group();
   const b = new GeoBuilder();
-  // Şehir merkezini kıyıya yakın tut: demirleme noktasından karaya doğru yürü
-  let cx = def.townX;
-  let cz = def.townZ;
   const dx = def.townX - def.x;
   const dz = def.townZ - def.z;
   const len = Math.hypot(dx, dz) || 1;
   const size = townSize(def);
   const S = SIZES[size];
-  // Şehir limana yaslanır: demirleme noktasından karaya doğru yürü, kıyının biraz gerisine kur
-  const inland = 40 + S.r * 0.3;
-  // İlk kara parçasında kal: dar bir dilse en geniş noktasına kur, öteki kıyıya geçme
-  let best = -Infinity;
-  let onLand = false;
-  for (let t = 0; t < len + 600; t += 8) {
-    const x = def.x + (dx / len) * t;
-    const z = def.z + (dz / len) * t;
-    const cd = coastDist(x, z);
-    if (cd > 0) onLand = true;
-    else if (onLand && cd < -10) break;
-    if (onLand && cd > best) {
-      best = cd;
-      cx = x;
-      cz = z;
-    }
-    if (cd >= inland) break;
-  }
+  const { x: cx, z: cz } = townCenter(def);
   group.position.set(cx, 0, cz);
   const L = (x: number, z: number) => [x - cx, z - cz] as const;
 
@@ -238,6 +209,27 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
     if (def.style === 'maghreb') M.datePalm(b, rng, lx, t.h, lz);
     else if (def.style === 'ottoman' || def.style === 'italian') (rng() < 0.6 ? M.cypress : M.umbrellaPine)(b, rng, lx, t.h, lz);
     else M.olive(b, rng, lx, t.h, lz);
+  }
+
+  yield;
+  // --- Kır: şehrin dışında tarlalar ve bağlar; Hıristiyan ve Rum kasabalarının tepelerinde yel değirmenleri
+  const fieldN = size === 'city' ? 18 : size === 'large' ? 12 : size === 'town' ? 8 : 4;
+  const fields = yield* spots(cx, cz, rng, fieldN, S.r * 1.8, { rMin: S.r * 0.95, gap: 46, avoid, minCoast: 26, slope: 3.5, maxH: 60 });
+  const kinds = def.style === 'maghreb' ? (['wheat', 'green', 'fallow', 'wheat'] as const) : (['wheat', 'green', 'vine', 'vine', 'fallow'] as const);
+  for (const f of fields) {
+    if (houses.some((h2) => Math.hypot(h2.x - f.x, h2.z - f.z) < 28)) continue;
+    const [lx, lz] = L(f.x, f.z);
+    M.field(b, rng, lx, f.h, lz, rng() * Math.PI, pick(rng, kinds));
+  }
+  if (!muslim && def.style !== 'cove') {
+    const n = def.style === 'greek' ? 5 : size === 'village' ? 1 : 3;
+    const mills = yield* spots(cx, cz, rng, n * 3, S.r * 1.5, { rMin: S.r * 0.45, gap: 24, avoid, minCoast: 14, slope: 8, maxH: 95 });
+    // En yüksek noktalar: değirmenler sırtta dursun, evlerin üstüne binmesin
+    const free = mills.filter((m) => !houses.some((h2) => Math.hypot(h2.x - m.x, h2.z - m.z) < 11));
+    for (const m of free.sort((a2, b2) => b2.h - a2.h).slice(0, n)) {
+      const [lx, lz] = L(m.x, m.z);
+      M.windmill(b, rng, lx, m.h, lz);
+    }
   }
 
   yield;
@@ -337,6 +329,23 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
       const [lx, lz] = L(ix, iz);
       M.shed(b, lx, Math.max(0.5, terrainHeight(ix, iz)), lz, Math.atan2(dx, dz), 30);
     }
+  }
+
+  // --- Limanda demirli büyük yelkenliler (demirleme noktasının yanında, açıkta)
+  const ships = size === 'city' ? 3 : size === 'large' ? 2 : size === 'town' ? 1 : 0;
+  for (let i = 0, placed = 0; i < ships * 4 && placed < ships; i++) {
+    const lat = (i % 2 === 0 ? 1 : -1) * (70 + Math.floor(i / 2) * 45);
+    const sh = shoreFrom(lat);
+    if (!sh) continue;
+    const out = 55 + rng() * 40;
+    const sx = sh.x - (dx / len) * out;
+    const sz = sh.z - (dz / len) * out;
+    // Derin su, demirleme noktasından ve diğer gemilerden açık
+    if (coastDist(sx, sz) > -22 || Math.hypot(sx - def.x, sz - def.z) < 55 || avoid.some((v) => Math.hypot(v.x - sx, v.z - sz) < v.r)) continue;
+    avoid.push({ x: sx, z: sz, r: 45 });
+    const [lx, lz] = L(sx, sz);
+    M.anchoredShip(b, rng, lx, lz, Math.atan2(px, pz) + (rng() - 0.5) * 0.6 + (rng() < 0.5 ? Math.PI : 0), size === 'city' ? 1.25 : 1);
+    placed++;
   }
 
   // --- Pazar tenteleri (çarşı) şehrin kıyıya yakın merkezinde

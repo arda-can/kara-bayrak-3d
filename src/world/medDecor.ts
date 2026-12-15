@@ -312,3 +312,52 @@ export function palace(b: GeoBuilder, x: number, y: number, z: number, yaw: numb
     b.put(g.box, 0x3d2f22, [x + ox, y + 7 * s, z + oz], [0, yaw, 0], [1.2 * s, 2.4 * s, 0.3]);
   }
 }
+
+// ---------------------------------------------------------------- şehir çevresi ve liman canlılığı
+
+/** Tarla / bağ: zemine yatık ince levha ve sıra sıra ekin (bağda koyu asma sıraları). */
+export function field(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, yaw: number, kind: 'wheat' | 'green' | 'vine' | 'fallow'): void {
+  const w = randRange(rng, 30, 48);
+  const d = randRange(rng, 22, 36);
+  const base = { wheat: 0xc9a94a, green: 0x7f9d45, vine: 0x9a8a5a, fallow: 0x9c7a52 }[kind];
+  b.put(g.box, shade(base, randRange(rng, 0.92, 1.08)), [x, y + 0.15, z], [0, yaw, 0], [w, 0.5, d]);
+  const rows = kind === 'vine' ? Math.floor(w / 3.2) : kind === 'fallow' ? 0 : Math.floor(w / 4.5);
+  const rowColor = kind === 'vine' ? 0x3f6a2e : shade(base, 0.82);
+  for (let i = 0; i < rows; i++) {
+    const t = -w / 2 + (i + 0.5) * (w / rows);
+    const px = x + Math.cos(yaw) * t;
+    const pz = z - Math.sin(yaw) * t;
+    b.put(g.box, rowColor, [px, y + (kind === 'vine' ? 0.9 : 0.45), pz], [0, yaw, 0], [kind === 'vine' ? 1.1 : 1.4, kind === 'vine' ? 1.4 : 0.4, d * 0.9]);
+  }
+}
+
+/** Demirli büyük yelkenli: yelkenleri sarılı, iki üç direkli (birleşik geometri, kasabayla tek çizim). */
+export function anchoredShip(b: GeoBuilder, rng: Rng, x: number, z: number, yaw: number, s = 1): void {
+  const hull = [0x5a3e26, 0x6b4a2e, 0x4a3326, 0x7a5532][Math.floor(rng() * 4) % 4];
+  const trim = [0xe0c060, 0x2e5d8a, 0x8b1e1e, 0xe8e0cc][Math.floor(rng() * 4) % 4];
+  const L = 30 * s;
+  const W = 8 * s;
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  // t: boyuna (baş +), side: enine (sancak +), h: yükseklik
+  const at = (t: number, h: number, side = 0): [number, number, number] => [x + fx * t * L + fz * side, h, z + fz * t * L - fx * side];
+  b.put(g.box, hull, at(0, 1.2 * s), [0, yaw, 0], [W, 3.6 * s, L * 0.72]);
+  b.put(g.box, hull, at(0.4, 1.4 * s), [0, yaw, 0], [W * 0.62, 3.2 * s, L * 0.14]);
+  b.put(g.box, trim, at(0, 3.2 * s), [0, yaw, 0], [W * 1.04, 0.5 * s, L * 0.72]);
+  // Kıç kasarası ve cıvadra
+  b.put(g.box, hull, at(-0.31, 4.6 * s), [0, yaw, 0], [W * 0.95, 4 * s, L * 0.18]);
+  b.put(g.box, trim, at(-0.31, 6.8 * s), [0, yaw, 0], [W, 0.4 * s, L * 0.19]);
+  b.beam(at(0.45, 3 * s), at(0.7, 8 * s), 0.3 * s, 0x4a3524, 5);
+  const masts = s > 1.1 ? [0.22, -0.02, -0.22] : [0.16, -0.14];
+  masts.forEach((t, i) => {
+    const h = (i === 1 || masts.length === 2 ? 26 : 21) * s;
+    b.put(g.cyl, 0x4a3524, at(t, 3 + h / 2), [0, 0, 0], [0.35 * s, h, 0.35 * s]);
+    for (const k of [0.55, 0.85]) {
+      const yy = 3 + h * k;
+      const half = W * (k < 0.7 ? 0.85 : 0.65);
+      // Seren ve üstüne sarılı yelken
+      b.beam(at(t, yy, -half), at(t, yy, half), 0.22 * s, 0x4a3524, 5);
+      b.beam(at(t, yy - 0.55 * s, -half * 0.92), at(t, yy - 0.55 * s, half * 0.92), 0.6 * s, 0xe8dfc8, 6);
+    }
+  });
+}

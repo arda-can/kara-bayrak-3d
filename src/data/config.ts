@@ -36,8 +36,11 @@ export const CONFIG = {
     /** Tek değişimde en fazla yön kayması (rad). */
     maxShift: 2.2,
     tail: 1.0,
-    beam: 0.75,
-    head: 0.35,
+    beam: 0.8,
+    /** Karşıdan rüzgâr: eskiden 0.35'ti, büyük gemiler orsada neredeyse duruyordu. */
+    head: 0.45,
+    /** Kürekli gemilerde kürekçiler en az bu kadarını sağlar (rüzgâr karşıdan da olsa). */
+    oarFloor: 0.7,
   },
 
   sailing: {
@@ -76,9 +79,9 @@ export const CONFIG = {
   surrender: {
     hpFrac: 0.2,
     crewFrac: 0.25,
-    /** Tüccarlar (kaçan gemiler) savaşçı değil: yarı hasarda teslim olur, uzun kovalamaca ve kazara batırma azalır. */
-    merchantHpFrac: 0.45,
-    merchantCrewFrac: 0.4,
+    /** Tüccarlar savaşçı değil: savaş gemisinden biraz önce, %70 hasarda teslim olur. */
+    merchantHpFrac: 0.3,
+    merchantCrewFrac: 0.3,
   },
 
   death: {
@@ -131,11 +134,11 @@ export const CONFIG = {
   spawn: {
     /** Korsan grubu gemisi doğma olasılığı. */
     corsairChance: 0.25,
-    minEnemies: 32,
-    maxEnemies: 44,
+    minEnemies: 38,
+    maxEnemies: 52,
     /** Oyuncunun çevresinde hedeflenen hareketli gemi trafiği. */
-    nearbyEnemies: 8,
-    nearbyRange: 1800,
+    nearbyEnemies: 10,
+    nearbyRange: 1900,
     /** Yalnızca bu mesafeden uzaktaki, savaşa girmemiş gemiler yeniden dağıtılır. */
     recycleDist: 2800,
     /** Yeni gemilerin üst üste doğmasını önler. */

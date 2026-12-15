@@ -3,6 +3,7 @@ import type { GoodId, IslandId } from '../data/types';
 import { GOOD_IDS } from '../data/goods';
 import type { Rng } from './rng';
 import { randRange } from './rng';
+import { townSize } from '../world/townPlan';
 
 /** Kıyı kaleleri ve karaya akın. Three.js'ten bağımsızdır, test edilir. */
 
@@ -14,11 +15,16 @@ export interface FortSpec {
   reloadSec: number;
 }
 
-/** Kale gücü: kale tarzı limanlar güçlü, tersaneli büyük limanlar orta, köyler kalesiz. */
+/**
+ * Kale gücü: başkentler (büyük şehirler) en güçlü, kale tarzı limanlar güçlü, tersaneli limanlar orta, köyler kalesiz.
+ * Başkent kalesi büyük gemiye de diş geçirir: Büyük Kalyon'u 3-4 dakikada batırır.
+ */
 export function fortSpec(isl: IslandDef): FortSpec | null {
   if (isl.owner === 'none' || isl.owner === 'corsair') return null;
-  if (isl.style === 'fortress') return { hp: 700, cannons: 6, damage: 7, range: 330, reloadSec: 5 };
-  if (isl.services.shipyard) return { hp: 450, cannons: 4, damage: 6, range: 300, reloadSec: 5.5 };
+  const city = townSize(isl) === 'city';
+  if (city) return { hp: 1600, cannons: 10, damage: 11, range: 380, reloadSec: 5 };
+  if (isl.style === 'fortress') return { hp: 800, cannons: 6, damage: 8, range: 340, reloadSec: 5 };
+  if (isl.services.shipyard) return { hp: 500, cannons: 5, damage: 7, range: 310, reloadSec: 5.5 };
   return null;
 }
 

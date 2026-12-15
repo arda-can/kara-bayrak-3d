@@ -16,6 +16,8 @@ export interface Handling {
   maxSpeed: number;
   /** rad/sn */
   turnRate: number;
+  /** Rüzgâr çarpanının alt sınırı (kürekli gemiler: kürekçiler). */
+  windFloor?: number;
 }
 
 export const MAX_SAIL = CONFIG.sailing.sailFactors.length - 1;
@@ -26,7 +28,7 @@ export function changeSail(level: number, delta: number): number {
 
 export function targetSpeed(k: Kinematics, h: Handling, windDir: number, mult = 1): number {
   const sailFactor = CONFIG.sailing.sailFactors[clamp(k.sail, 0, MAX_SAIL)];
-  return h.maxSpeed * sailFactor * windMultiplier(k.heading, windDir) * mult;
+  return h.maxSpeed * sailFactor * Math.max(windMultiplier(k.heading, windDir), h.windFloor ?? 0) * mult;
 }
 
 /** Bir fizik adımı: hız hedefe yaklaşır, dümen yönü çevirir, gemi ilerler. */

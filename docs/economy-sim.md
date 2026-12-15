@@ -33,19 +33,19 @@ Sınırlamalar: ticaret tek mal/tek yön planlanır (en iyi altın/sn); yağmac�
 
 ## 2. Her gemiye ulaşma süresi (dk), merkez varsayım, politika: sırayla
 
-| Strateji | Şalupa | Tartane | Kalyata | Brigantin | Pinas | Şebek | Korvet | Karaka | Kadırga | Fırkateyn | Kalyon | Baştarda | Mavna (Galeas) | Büyük Kalyon |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Tüccar | 0 [0–0] | >600 (0/12) | >600 (0/12) | 21 [21–21] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 144 [144–144] | 291 [291–291] | >600 (0/12) | >600 (0/12) | >600 (0/12) |
-| Yağmacı | 0 [0–0] | >600 (0/12) | >600 (0/12) | 17 [15–18] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 79 [69–91] | 150 [134–156] | >600 (0/12) | >600 (0/12) | 470 [446–529] |
-| Karma | 0 [0–0] | >600 (0/12) | >600 (0/12) | 30 [14–31] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 101 [89–105] | 212 [194–220] | >600 (0/12) | >600 (0/12) | >600 (0/12) |
+| Strateji | Şalupa | Tartane | Feluka | Kalyata | Brigantin | Pinas | Karavela | Şebek | Korvet | Karaka | Polaka | Kadırga | Fırkateyn | Kalyon | Barça | Baştarda | Mavna (Galeas) | Büyük Kalyon | Kapudane |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Tüccar | 0 [0–0] | >600 (0/12) | >600 (0/12) | >600 (0/12) | 21 [21–21] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 117 [117–117] | 216 [216–216] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) |
+| Yağmacı | 0 [0–0] | >600 (0/12) | >600 (0/12) | >600 (0/12) | 17 [15–18] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 76 [66–87] | 140 [125–146] | >600 (0/12) | >600 (0/12) | >600 (0/12) | 444 [417–484] | >600 (0/12) |
+| Karma | 0 [0–0] | >600 (0/12) | >600 (0/12) | >600 (0/12) | 30 [14–31] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | 100 [78–106] | 183 [157–221] | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) | >600 (0/12) |
 
 Aralık (ortanca): Amiral Gemisi'ne ulaşma, kötümser ↔ iyimser
 
 | Strateji | kötümser | iyimser |
 |---|---|---|
 | Tüccar | >600 (0/12) | >600 (0/12) |
-| Yağmacı | >600 (0/12) | 266 [249–272] |
-| Karma | >600 (0/12) | >600 (4/12) |
+| Yağmacı | >600 (0/12) | 243 [227–249] |
+| Karma | >600 (0/12) | 577 [523–597] |
 
 ## 3. Net kazanç hızı (altın/dk), tüm süre boyunca
 
@@ -53,17 +53,17 @@ Net kazanç = yağma altını + satış gelirleri − ticaret alış maliyeti. O
 
 | Strateji | kötümser | merkez | iyimser | onarım (merkez) | ölüm kaybı (merkez) | ölüm sayısı (merkez) |
 |---|---|---|---|---|---|---|
-| Tüccar | 90.5 | 113.5 | 101.7 | 0 | 0 | 0.0 |
-| Yağmacı | 156.2 | 402.0 | 651.6 | 18930 | 0 | 0.0 |
-| Karma | 109.7 | 185.9 | 278.2 | 9975 | 0 | 0.0 |
+| Tüccar | 122.0 | 165.1 | 154.0 | 0 | 0 | 0.0 |
+| Yağmacı | 157.5 | 428.5 | 717.8 | 19706 | 0 | 0.0 |
+| Karma | 127.4 | 206.9 | 316.6 | 9957 | 0 | 0.0 |
 
 Gemi basamağı başına net kazanç (altın/dk), merkez, politika: sırayla (basamakta ≥1 dk geçirilenler):
 
-| Strateji | Kayık (Fırkata) | Şalupa | Tartane | Kalyata | Brigantin | Pinas | Şebek | Korvet | Karaka | Kadırga | Fırkateyn | Kalyon | Baştarda | Mavna (Galeas) | Büyük Kalyon |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Tüccar | — | 130 | — | — | 118 | — | — | — | — | — | 123 | 106 | — | — | — |
-| Yağmacı | — | 171 | — | — | 275 | — | — | — | — | — | 294 | 458 | — | — | — |
-| Karma | — | 135 | — | — | 216 | — | — | — | — | — | 170 | 191 | — | — | — |
+| Strateji | Kayık (Fırkata) | Şalupa | Tartane | Feluka | Kalyata | Brigantin | Pinas | Karavela | Şebek | Korvet | Karaka | Polaka | Kadırga | Fırkateyn | Kalyon | Barça | Baştarda | Mavna (Galeas) | Büyük Kalyon | Kapudane |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Tüccar | — | 130 | — | — | — | 154 | — | — | — | — | — | — | — | 171 | 168 | — | — | — | — | — |
+| Yağmacı | — | 171 | — | — | — | 288 | — | — | — | — | — | — | — | 318 | 489 | — | — | — | — | — |
+| Karma | — | 135 | — | — | — | 217 | — | — | — | — | — | — | — | 222 | 212 | — | — | — | — | — |
 
 ## 4. Gemi politikaları: sırayla mı, atlayarak mı? (Amiral/son gemiye ulaşma, dk)
 
@@ -71,30 +71,30 @@ Merkez varsayım. "Hedef gemi" politikanın son gemisidir (atlayarak politikalar
 
 | Strateji | Politika | Brigantin | Fırkateyn | Kalyon | Hat Gemisi | Amiral Gemisi |
 |---|---|---|---|---|---|---|
-| Yağmacı | sırayla (hepsi) | 17 [15–18] | 79 [69–91] | 150 [134–156] | >600 (0/12) | 470 [446–529] |
-| Yağmacı | sırayla + ucuz geliştirme | 19 [16–20] | 100 [92–112] | 186 [168–196] | >600 (0/12) | >600 (5/12) |
-| Yağmacı | atlayarak (Brigantin, Kalyon, Amiral) | 17 [15–18] | atlanır | 108 [95–128] | atlanır | 436 [416–492] |
+| Yağmacı | sırayla (hepsi) | 17 [15–18] | 76 [66–87] | 140 [125–146] | >600 (0/12) | 444 [417–484] |
+| Yağmacı | sırayla + ucuz geliştirme | 19 [16–20] | 97 [89–109] | 175 [159–186] | >600 (0/12) | 561 [536–>600] |
+| Yağmacı | atlayarak (Brigantin, Kalyon, Amiral) | 17 [15–18] | atlanır | 104 [91–124] | atlanır | 411 [393–460] |
 | Yağmacı | atlayarak (Fırkateyn, Hat Gemisi) | atlanır | 119 [113–129] | atlanır | >600 (0/12) | atlanır |
-| Karma | sırayla (hepsi) | 30 [14–31] | 101 [89–105] | 212 [194–220] | >600 (0/12) | >600 (0/12) |
-| Karma | sırayla + ucuz geliştirme | 29 [14–36] | 135 [122–145] | 272 [247–297] | >600 (0/12) | >600 (0/12) |
-| Karma | atlayarak (Brigantin, Kalyon, Amiral) | 30 [14–31] | atlanır | 134 [120–150] | atlanır | >600 (0/12) |
+| Karma | sırayla (hepsi) | 30 [14–31] | 100 [78–106] | 183 [157–221] | >600 (0/12) | >600 (0/12) |
+| Karma | sırayla + ucuz geliştirme | 29 [14–36] | 123 [104–135] | 245 [209–262] | >600 (0/12) | >600 (0/12) |
+| Karma | atlayarak (Brigantin, Kalyon, Amiral) | 30 [14–31] | atlanır | 129 [107–140] | atlanır | >600 (0/12) |
 | Karma | atlayarak (Fırkateyn, Hat Gemisi) | atlanır | 96 [86–107] | atlanır | >600 (0/12) | atlanır |
 
 Gemi harcamaları: tüm gemileri sırayla almanın iadeler sonrası toplam bedeli 188.250 altın (geliştirme ve onarım hariç); tek seferlik bir bakiye değil, zamana yayılan gider.
 
 ## 5. Gerçek oynanışla kontrol (tarayıcı botu, şalupa)
 
-`npm run bot`: gerçek oyunda, gerçek doğma sistemiyle, 5 tohum × 20 dk, yağmacı bot (ticaret gemilerini kovalar, bordadan ateş eder, teslim olanı borda eder). Bot basit bir betiktir (ör. kaçan hedefi 300 sn sonra bırakır). Sonucu insan için **kesin bir sınır oluşturmaz**: insanın botla simülatör arasında kalacağı varsayımı henüz doğrulanmadı. Bot yalnızca simülatörün varsayımlarını gerçek oyunla karşılaştırmak içindir.
+`npm run bot`: gerçek oyunda, gerçek doğma sistemiyle, 4 tohum × 15 dk, yağmacı bot (ticaret gemilerini kovalar, bordadan ateş eder, teslim olanı borda eder). Bot basit bir betiktir (ör. kaçan hedefi 300 sn sonra bırakır). Sonucu insan için **kesin bir sınır oluşturmaz**: insanın botla simülatör arasında kalacağı varsayımı henüz doğrulanmadı. Bot yalnızca simülatörün varsayımlarını gerçek oyunla karşılaştırmak içindir.
 
 | Ölçüt | Bot (gerçek oyun) | Sim kötümser | Sim merkez | Sim iyimser |
 |---|---|---|---|---|
-| Yağma denemesi | 12 (3 borda, 7 vazgeçilen, 2 batırılan) | | | |
-| Başarılı yağma başına döngü süresi (sn) | 2014 | 152 | 84 | 56 |
-| Bulma süresi, başarılı (sn, ortanca) | 19 | 120 | 60 | 25 |
-| Savaş süresi, başarılı (sn, ortanca) | 52 | 26 | 18 | 25 |
-| Yağma başına ganimet değeri (altın) | 270 | 351 | 351 | 783 |
-| Değer/dk (onarım öncesi) | 8 | 139 | 251 | 844 |
-| Ölüm / 100 dk | 4.0 | | | |
+| Yağma denemesi | 16 (7 borda, 3 vazgeçilen, 6 batırılan) | | | |
+| Başarılı yağma başına döngü süresi (sn) | 517 | 152 | 84 | 56 |
+| Bulma süresi, başarılı (sn, ortanca) | 11 | 120 | 60 | 25 |
+| Savaş süresi, başarılı (sn, ortanca) | 15 | 26 | 18 | 25 |
+| Yağma başına ganimet değeri (altın) | 721 | 351 | 351 | 783 |
+| Değer/dk (onarım öncesi) | 84 | 139 | 251 | 844 |
+| Ölüm / 100 dk | 3.3 | | | |
 
 **Duyarlılık (bir ölçüm değil, "bot kadar yavaş olsaydı" senaryosu): bot hızında yağmacı** (findSec = 700, diğerleri kötümser), ortanca [p10–p90] dk:
 

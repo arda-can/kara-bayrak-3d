@@ -1,7 +1,7 @@
 import { GROUPS, GROUP_IDS, STATES, STATE_IDS, ownerName, type OwnerId } from '../data/factions';
 import { flagDataUrl } from '../render/flags';
 import { portOwner } from '../logic/relations';
-import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLabel } from '../logic/relations';
+import { GIFT_MAX, GIFT_REL, HOSTILE_AT, canJoin, giftBlock, giftCost, joinGroup, leaveGroup, memberDiscount, relationLabel, sendGift } from '../logic/relations';
 import { CONFIG } from '../data/config';
 import { GOODS, GOOD_IDS } from '../data/goods';
 import type { IslandDef } from '../data/islands';
@@ -308,7 +308,7 @@ export class PortMenu {
         b.disabled = !o.ok;
       });
     }
-    el('div', 'dim note-line', 'Kürekli gemiler hızlı ve çevik, kalabalık tayfayla borda ve akın için iyi; savaş gemileri dengeli; yük gemileri geniş ambarlı ama hantal. 5 kademe, aynı kademede kol değiştirebilirsin.', this.body);
+    el('div', 'dim note-line', 'Kürekli: çevik, kalabalık tayfa, karşı rüzgârda kürekle yürür. Savaş: dengeli. Yük: en geniş ambar, en ağır. Akıncı: latin yelkenli, rüzgârda en hızlı ama az toplu. 5 kademe, aynı kademede kol değiştirebilirsin.', this.body);
   }
 
   /** Altın paketleri (Google Play satın alma). */
@@ -358,7 +358,8 @@ export class PortMenu {
       el('h3', 'sec-title', `Kurulabilecek atölyeler (${mine.length}/${MAX_PER_PORT})`, this.body);
       if (block === 'relation') {
         const o = portOwner(isl);
-        el('div', 'warn-line', `Atölye kurmak için ${o ? ownerName(o) : 'liman sahibi'} ile ilişkin en az "İyi" (+${INVEST_REL}) olmalı. Onların düşmanlarını vur, gemilerine dokunma.`, this.body);
+        el('div', 'warn-line', `Atölye kurmak için ${o ? ownerName(o) : 'liman sahibi'} ile ilişkin en az "İyi" (+${INVEST_REL}) olmalı (şu an ${Math.round(o ? p.rel[o] : 0)}). Hediye gönder ya da düşmanlarını vur.`, this.body);
+        if (o) this.giftButton(el('div', 'hud-row', undefined, this.body), p, o);
       } else if (block === 'closed') el('div', 'warn-line', 'Bu liman sana kapalı.', this.body);
       const t = el('table', 'grid invest', undefined, this.body);
       for (const k of kinds) {
@@ -518,9 +519,24 @@ export class PortMenu {
       img.src = flagDataUrl(id);
       el('span', undefined, name, nameTd);
       el('td', v >= 15 ? 'good' : v <= HOSTILE_AT ? 'bad' : 'dim', `${relationLabel(v)} (${v > 0 ? '+' : ''}${Math.round(v)})`, tr);
+      const td = el('td', 'actions', undefined, tr);
+      if (p.group !== id && v < GIFT_MAX) this.giftButton(td, p, id, 'btn tiny');
     };
+    el('div', 'dim note-line', `Hediye: elçinle armağan gönderirsin, ilişki +${GIFT_REL} artar (en fazla +${GIFT_MAX}). Araları ne kadar kötüyse o kadar pahalı.`, box);
     for (const s of STATE_IDS) row(s, STATES[s].name, p.rel[s]);
     for (const g of GROUP_IDS) if (g !== 'karaBayrak' || p.group === g || isl.id === GROUPS[g].home) row(g, GROUPS[g].name + (GROUPS[g].aggressive ? ' ⚔' : ''), p.rel[g], p.group === g);
+  }
+
+  /** Bir tarafa hediye gönderme düğmesi (Meyhane ilişki tablosu ve Atölye uyarısı). */
+  private giftButton(parent: HTMLElement, p: PlayerState, id: OwnerId, cls = 'btn small'): void {
+    const cost = giftCost(p.rel[id]);
+    const b = button(`🎁 Hediye · ${fmt(cost)}`, () => this.act(() => {
+      const r = sendGift(p, id);
+      if (!r.ok) return;
+      this.api.spent('repair', r.cost);
+      this.api.notify(`${ownerName(id)} hediyeni kabul etti: ilişki ${relationLabel(p.rel[id])} (${p.rel[id] > 0 ? '+' : ''}${Math.round(p.rel[id])})`, 'good');
+    }), cls, parent);
+    b.disabled = giftBlock(p, id) !== null;
   }
 
   private hire(p: PlayerState, n: number, maxCrew: number, price: number): void {

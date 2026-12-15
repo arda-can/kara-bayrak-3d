@@ -9,6 +9,15 @@ describe('kaleler ve akın', () => {
     expect(fortSpec(ISLAND_BY_ID.cerbe)).toBeNull();
     expect(ISLANDS.filter((i) => fortSpec(i)).length).toBeGreaterThan(8);
   });
+  it('başkent kalesi en güçlüsü: Büyük Kalyon\'a da diş geçirir', () => {
+    const ist = fortSpec(ISLAND_BY_ID.istanbul)!;
+    const geli = fortSpec(ISLAND_BY_ID.gelibolu)!;
+    expect(ist.hp).toBeGreaterThan(1000);
+    expect(ist.cannons * ist.damage).toBeGreaterThan(geli.cannons * geli.damage);
+    // Tam isabetle 2400 canlık Büyük Kalyon 5 dakikadan kısa sürede batar
+    const secs = (2400 / (ist.cannons * ist.damage)) * ist.reloadSec;
+    expect(secs).toBeLessThan(300);
+  });
   it('kale susunca garnizon yarıya iner', () => {
     const o = ISLAND_BY_ID.ostia;
     expect(garrison(o, true)).toBeLessThan(garrison(o, false));

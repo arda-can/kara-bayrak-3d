@@ -5,7 +5,8 @@ import { behaviorFor, pickOwner, shipName } from '../ai/owners';
 import { ENEMIES } from '../data/enemies';
 import { mulberry32 } from './rng';
 import { namThreshold } from './crew';
-import { PORT_CLOSED_AT, applyDeed, canJoin, driftRelations, joinGroup, navyHunts, portClosed, portOwner, startRelations } from './relations';
+import { GIFT_MAX, PORT_CLOSED_AT, applyDeed, canJoin, driftRelations, giftCost, joinGroup, navyHunts, portClosed, portOwner, sendGift, startRelations } from './relations';
+import { INVEST_REL } from '../data/workshops';
 
 describe('taraflar', () => {
   it('10 korsan grubu, 5 saldırgan', () => {
@@ -89,5 +90,34 @@ describe('gemi sahipleri ve davranış', () => {
   it('gemi adları sahibini söyler', () => {
     expect(shipName(ENEMIES.merchantGalleon, 'venice')).toBe('Venedik Ticaret Kalyonu');
     expect(shipName(ENEMIES.corsairGalliot, 'uskok')).toBe('Uskok Kalyata');
+  });
+});
+
+describe('hediye ile ilişki onarımı', () => {
+  it('kötü ilişki pahalı; iki hediyeyle Tarafsız -4 atölye eşiğini geçer', () => {
+    expect(giftCost(-4)).toBe(2000);
+    expect(giftCost(-100)).toBe(4900);
+    expect(giftCost(40)).toBeLessThan(giftCost(0));
+    const p = { gold: 5000, rel: startRelations(), group: null };
+    p.rel.ottoman = -4;
+    expect(sendGift(p, 'ottoman')).toMatchObject({ ok: true, cost: 2000 });
+    expect(p.rel.ottoman).toBe(6);
+    expect(sendGift(p, 'ottoman')).toMatchObject({ ok: true, cost: 1700 });
+    expect(p.rel.ottoman).toBeGreaterThanOrEqual(INVEST_REL);
+    expect(p.gold).toBe(1300);
+  });
+
+  it('Dost düzeyini hediyeyle geçemezsin; altın yetmezse ya da kendi grubunsa olmaz', () => {
+    const p = { gold: 1e6, rel: startRelations(), group: null as null | 'cezayirReis' };
+    p.rel.venice = 45;
+    expect(sendGift(p, 'venice').ok).toBe(true);
+    expect(p.rel.venice).toBe(GIFT_MAX);
+    expect(sendGift(p, 'venice')).toMatchObject({ ok: false, reason: 'max' });
+    p.gold = 10;
+    p.rel.spain = -50;
+    expect(sendGift(p, 'spain')).toMatchObject({ ok: false, reason: 'gold' });
+    p.group = 'cezayirReis';
+    p.rel.cezayirReis = 0;
+    expect(sendGift(p, 'cezayirReis')).toMatchObject({ ok: false, reason: 'own' });
   });
 });

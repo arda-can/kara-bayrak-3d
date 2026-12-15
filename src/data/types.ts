@@ -8,7 +8,8 @@ export type ShipId =
   | 'kalyata' | 'brigantine' | 'pinas'
   | 'sebek' | 'corvette' | 'carrack'
   | 'kadirga' | 'frigate' | 'galleon'
-  | 'bastarda' | 'manowar' | 'flagship';
+  | 'bastarda' | 'manowar' | 'flagship'
+  | 'feluka' | 'karavela' | 'polaka' | 'barca' | 'kapudane';
 export type UpgradeId = 'hull' | 'cannons' | 'sails' | 'rudder' | 'cargo' | 'gunCrew';
 export type IslandId =
   | 'cezayir' | 'cerbe' | 'tetuan' | 'tunus' | 'bicaye' | 'bona' | 'oran' | 'trablus' | 'kemikResifi'
@@ -27,7 +28,11 @@ export type EnemyTypeId =
   | 'navyFrigate'
   | 'rivalPirate'
   | 'corsairGalliot'
-  | 'ghostGalleon';
+  | 'ghostGalleon'
+  | 'merchantTartane'
+  | 'merchantCarrack'
+  | 'navyGalley'
+  | 'corsairPolaka';
 /** Mermi tipleri. Faz 1'de yalnızca 'ball' (Gülle) kullanılır. */
 export type AmmoId = 'ball' | 'chain' | 'grape';
 export type Faction = 'player' | 'merchant' | 'navy' | 'pirate' | 'ghost';

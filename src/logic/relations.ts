@@ -56,6 +56,35 @@ export function applyDeed(rel: Relations, owner: OwnerId, deed: Deed, joined: Gr
   return { expelled: false };
 }
 
+/** Bir hediyenin (elçiyle gönderilen armağan/haraç) ilişkiye katkısı. */
+export const GIFT_REL = 10;
+/** Hediyeyle en fazla bu düzeye çıkılır: "Dost" olmak için iş görmek gerekir. */
+export const GIFT_MAX = 50;
+
+/** Hediye fiyatı: ilişki ne kadar kötüyse o kadar pahalı (Tarafsız -4 → 2.000, Kan davası -100 → 4.900). */
+export function giftCost(v: number): number {
+  return Math.round((400 + 30 * Math.max(0, GIFT_MAX - v)) / 50) * 50;
+}
+
+export type GiftBlock = 'max' | 'own' | 'gold';
+
+export function giftBlock(p: { gold: number; rel: Relations; group: GroupId | null }, id: OwnerId): GiftBlock | null {
+  if (p.group === id) return 'own';
+  if (p.rel[id] >= GIFT_MAX) return 'max';
+  if (p.gold < giftCost(p.rel[id])) return 'gold';
+  return null;
+}
+
+/** Hediye gönderir: altın düşer, ilişki GIFT_REL artar (GIFT_MAX'ı geçmez). */
+export function sendGift(p: { gold: number; rel: Relations; group: GroupId | null }, id: OwnerId): { ok: boolean; cost: number; reason?: GiftBlock } {
+  const cost = giftCost(p.rel[id]);
+  const block = giftBlock(p, id);
+  if (block) return { ok: false, cost, reason: block };
+  p.gold -= cost;
+  p.rel[id] = Math.min(GIFT_MAX, p.rel[id] + GIFT_REL);
+  return { ok: true, cost };
+}
+
 /** Her gün ilişkiler başlangıç değerine doğru 2 puan yumuşar (kin de dostluk da unutulur). */
 export function driftRelations(rel: Relations, joined: GroupId | null): void {
   for (const id of Object.keys(rel) as OwnerId[]) {

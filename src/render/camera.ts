@@ -66,8 +66,12 @@ export class FollowCamera {
   }
 
   /** Kamera uzaklığı gemi boyuyla ölçeklenir; küçük şalupa da büyük kalyon da ekranda aynı boyda görünür. */
+  /**
+   * Kamera uzaklığı gemi boyuyla artar ama doğru orantılı değil: şalupada (22) aynı (119),
+   * Büyük Kalyon'da (70) 258. Eskiden 378'di; deniz ekranda yavaş kaydığı için büyük gemi duruyor sanılıyordu.
+   */
   setShipLength(len: number): void {
-    this.base = len * 5.4;
+    this.base = 55 + len * 2.9;
     this.dist = this.base * this.targetZoom;
   }
 

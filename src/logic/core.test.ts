@@ -93,16 +93,16 @@ describe('rng', () => {
 });
 
 describe('rüzgâr', () => {
-  it('arkadan x1.0, yandan x0.75, karşıdan x0.35', () => {
+  it('arkadan x1.0, yandan x0.8, karşıdan x0.45', () => {
     expect(windMultiplier(0, 0)).toBeCloseTo(1.0);
-    expect(windMultiplier(Math.PI / 2, 0)).toBeCloseTo(0.75);
-    expect(windMultiplier(-Math.PI / 2, 0)).toBeCloseTo(0.75);
-    expect(windMultiplier(Math.PI, 0)).toBeCloseTo(0.35);
+    expect(windMultiplier(Math.PI / 2, 0)).toBeCloseTo(0.8);
+    expect(windMultiplier(-Math.PI / 2, 0)).toBeCloseTo(0.8);
+    expect(windMultiplier(Math.PI, 0)).toBeCloseTo(0.45);
   });
 
   it('ara açılarda yumuşak geçiş yapar ve simetriktir', () => {
-    expect(windMultiplier(Math.PI / 4, 0)).toBeCloseTo(0.875);
-    expect(windMultiplier((3 * Math.PI) / 4, 0)).toBeCloseTo(0.55);
+    expect(windMultiplier(Math.PI / 4, 0)).toBeCloseTo(0.9);
+    expect(windMultiplier((3 * Math.PI) / 4, 0)).toBeCloseTo(0.625);
     expect(windMultiplier(1, 0.2)).toBeCloseTo(windMultiplier(-0.6, 0.2));
     let prev = 2;
     for (let a = 0; a <= Math.PI; a += 0.1) {
@@ -151,9 +151,16 @@ describe('gemi hareketi', () => {
   });
 
   it('hedef hız rüzgâr çarpanını uygular', () => {
-    expect(targetSpeed(mk(), handling, Math.PI)).toBeCloseTo(30 * 0.35);
-    expect(targetSpeed(mk(), handling, Math.PI / 2)).toBeCloseTo(30 * 0.75);
+    expect(targetSpeed(mk(), handling, Math.PI)).toBeCloseTo(30 * 0.45);
+    expect(targetSpeed(mk(), handling, Math.PI / 2)).toBeCloseTo(30 * 0.8);
     expect(targetSpeed(mk(), handling, 0, 0.5)).toBeCloseTo(15);
+  });
+
+  it('kürekli gemi karşı rüzgârda kürekle yürür (rüzgâr çarpanı en az oarFloor)', () => {
+    const oars = { ...handling, windFloor: CONFIG.wind.oarFloor };
+    expect(targetSpeed(mk(), oars, Math.PI)).toBeCloseTo(30 * CONFIG.wind.oarFloor);
+    expect(targetSpeed(mk(), oars, 0)).toBeCloseTo(30);
+    expect(targetSpeed(mk({ sail: 0 }), oars, Math.PI)).toBe(0);
   });
 
   it('hızlanır, azami hızı aşmaz ve ileri gider', () => {

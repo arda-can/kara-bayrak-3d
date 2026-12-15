@@ -9,9 +9,9 @@ const kizil = ISLAND_BY_ID.cezayir;
 const firtina = ISLAND_BY_ID.istanbul;
 
 describe('gemiler ve satın alma', () => {
-  it('15 gemi, 5 kademe × 3 kol; her kolda büyüdükçe can, top, ambar, tayfa, fiyat artar; hız ve dönüş azalır', () => {
-    expect(SHIP_ORDER).toHaveLength(15);
-    for (const b of ['oar', 'war', 'cargo'] as const) {
+  it('20 gemi, 5 kademe × 4 kol; her kolda büyüdükçe can, top, ambar, tayfa, fiyat artar; hız ve dönüş azalır', () => {
+    expect(SHIP_ORDER).toHaveLength(20);
+    for (const b of ['oar', 'war', 'cargo', 'raider'] as const) {
       const line = branchLine(b);
       expect(line.map((id) => SHIPS[id].tier)).toEqual([1, 2, 3, 4, 5]);
       for (let i = 1; i < line.length; i++) {
@@ -34,6 +34,17 @@ describe('gemiler ve satın alma', () => {
       expect(o.crew).toBeGreaterThan(w.crew);
       expect(c.cargo).toBeGreaterThan(w.cargo);
       expect(o.maxSpeed).toBeGreaterThanOrEqual(c.maxSpeed);
+      // Akıncı (latin yelken) her kademenin en hızlısı ama en az toplu değil, en çok ambarlı değil
+      const r = SHIPS[branchLine('raider')[t - 1]];
+      expect(r.maxSpeed).toBeGreaterThan(Math.max(o.maxSpeed, w.maxSpeed, c.maxSpeed));
+      expect(r.cargo).toBeLessThan(c.cargo);
+    }
+  });
+
+  it('büyük gemiler de yürür: en yavaş gemi başlangıç şalupasının en az %80 hızında, dönüşü en az yarısı', () => {
+    for (const id of SHIP_ORDER) {
+      expect(SHIPS[id].maxSpeed, id).toBeGreaterThanOrEqual(SHIPS.sloop.maxSpeed * 0.8);
+      expect(SHIPS[id].turnRateDeg, id).toBeGreaterThanOrEqual(SHIPS.sloop.turnRateDeg * 0.55);
     }
   });
 
@@ -46,9 +57,9 @@ describe('gemiler ve satın alma', () => {
   it('Cezayir kürekli ve küçük gemileri, İstanbul büyük gemileri satar; küçülmek yok, aynı kademede kol değişir', () => {
     const p = createNewPlayer();
     p.gold = 1e6;
-    expect(shipOffers(p, kizil).map((o) => o.id)).toEqual(['kayik', 'kalyata', 'brigantine', 'sebek']);
+    expect(shipOffers(p, kizil).map((o) => o.id)).toEqual(['kayik', 'feluka', 'kalyata', 'brigantine', 'sebek', 'polaka']);
     expect(shipOffers(p, kizil)[0]).toMatchObject({ id: 'kayik', ok: true });
-    expect(shipOffers(p, firtina).map((o) => o.id)).toEqual(['kadirga', 'frigate', 'galleon', 'bastarda', 'flagship']);
+    expect(shipOffers(p, firtina).map((o) => o.id)).toEqual(['kadirga', 'frigate', 'galleon', 'barca', 'bastarda', 'flagship', 'kapudane']);
     p.shipId = 'galleon';
     const offers = shipOffers(p, firtina);
     expect(offers.find((o) => o.id === 'galleon')).toMatchObject({ ok: false, reason: 'notLarger' });

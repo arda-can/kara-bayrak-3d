@@ -1575,3 +1575,8 @@ body.in-port .tutorial {
   .gold-pack { padding: 10px 4px 6px; }
   .gold-pack .gold-amount { font-size: 17px; }
 }
+
+/* Hediye düğmesi (ilişki tablosu) */
+.btn.tiny { padding: 2px 8px; font-size: 12px; min-height: 0; line-height: 1.4; }
+body.is-touch .btn.tiny { padding: 6px 10px; font-size: 13px; }
+.rel-table td.actions { white-space: nowrap; }

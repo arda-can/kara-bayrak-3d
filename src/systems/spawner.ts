@@ -26,7 +26,7 @@ export class SpawnSystem {
       def,
       {
         faction: def.faction,
-        spec: { length: cls.length, width: cls.width, masts: cls.masts, cannonsPerSide: def.cannonsPerSide, oars: cls.oars },
+        spec: { length: cls.length, width: cls.width, masts: cls.masts, cannonsPerSide: def.cannonsPerSide, oars: cls.oars, lateen: cls.lateen },
         x,
         z,
         heading,

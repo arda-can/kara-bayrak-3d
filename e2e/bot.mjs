@@ -7,6 +7,8 @@ import { BASE, ROOT, ev, launchBrowser, newPage, startServer, sleep } from './ha
 
 const MINUTES = Number(process.env.BOT_MINUTES ?? 20);
 const SEEDS = (process.env.BOT_SEEDS ?? '1,2,3').split(',').map(Number);
+/** BOT_SHIP=flagship gibi: bot bu gemiyle (geliştirmesiz, tam tayfa, 2000 altınla) başlar. */
+const SHIP = process.env.BOT_SHIP ?? '';
 
 async function runSeed(browser, seed) {
   const { page, problems } = await newPage(browser);
@@ -17,6 +19,20 @@ async function runSeed(browser, seed) {
   await ev(page, () => [...document.querySelectorAll('.menu-panel .btn')].find((b) => b.textContent === 'Yeni Oyun').click());
   await page.waitForFunction(() => window.game.mode === 'playing');
   await ev(page, () => document.querySelector('.tutorial-skip')?.click());
+  if (SHIP) {
+    await ev(page, (id) => {
+      const g = window.game;
+      const k = g.player.kin;
+      g.ps.shipId = id;
+      g.ps.hp = 1e9;
+      g.ps.crew = 1e6;
+      g.ps.gold = 2000;
+      g.scene.remove(g.player.view.root);
+      g.createPlayerShip(k.x, k.z, k.heading);
+      g.ps.hp = g.player.hp = g.player.maxHp;
+      g.ps.crew = g.player.crew;
+    }, SHIP);
+  }
 
   const out = await ev(
     page,
@@ -46,6 +62,9 @@ async function runSeed(browser, seed) {
       const startT = g.timeSec;
 
       let fled = 0;
+      let fought = 0;
+      let speedSum = 0;
+      let speedN = 0;
       let spentRepair = 0;
       let spentCrew = 0;
       // Temkinli oyuncu: yağmadan sonra limana uğramış gibi yükü satar, onarır, tayfa alır (parası ödenir)
@@ -80,7 +99,7 @@ async function runSeed(browser, seed) {
         let bd = 2400;
         for (const e of g.enemies) {
           if (e.faction !== 'merchant' || e.sinking || e.ai === 'released' || e.ai === 'surrendered' && e.plundered) continue;
-          if (e.def.damage > 0 && tier() === 'weak') continue; // şalupa silahlı kalyona saldırmaz (simülatörle aynı kural)
+          if (e.def.damage * e.def.cannonsPerSide > 10 && tier() === 'weak') continue; // şalupa ağır silahlı tüccara saldırmaz (2 küçük toplu tartana olur)
           const d = Math.hypot(e.kin.x - k.x, e.kin.z - k.z);
           if (d < bd) { bd = d; best = e; }
         }
@@ -99,7 +118,7 @@ async function runSeed(browser, seed) {
       for (let i = 0; i < total * 60; i++) {
         if (g.mode === 'port') g.portMenu.close();
         if (g.mode === 'dead') {
-          if (!wasDead) { deaths++; wasDead = true; const near = g.enemies.filter((e) => e.def.damage > 0 && !e.sinking).sort((a, b) => Math.hypot(a.kin.x - g.player.kin.x, a.kin.z - g.player.kin.z) - Math.hypot(b.kin.x - g.player.kin.x, b.kin.z - g.player.kin.z))[0]; causes.push(near ? `${near.def.id}/${near.owner}/${near.behavior} hız ${near.handling.maxSpeed.toFixed(0)} vs ${g.player.handling.maxSpeed.toFixed(0)} t=${Math.round(g.timeSec - startT)} rel=${Math.round(g.ps.rel[near.owner] ?? 0)} son8sn hız=${spd.slice(-8).join(',')} kaçıyor=${fleeing} hedefim=${near === target}` : 'bilinmiyor'); target = null; firstShot = null; }
+          if (!wasDead) { deaths++; wasDead = true; const near = g.enemies.filter((e) => e.def.damage > 0 && !e.sinking).sort((a, b) => Math.hypot(a.kin.x - g.player.kin.x, a.kin.z - g.player.kin.z) - Math.hypot(b.kin.x - g.player.kin.x, b.kin.z - g.player.kin.z))[0]; causes.push(near ? `${near.def.id}/${near.owner}/${near.behavior} hız ${near.handling.maxSpeed.toFixed(0)} vs ${g.player.handling.maxSpeed.toFixed(0)} t=${Math.round(g.timeSec - startT)} rel=${Math.round(g.ps.rel[near.owner] ?? 0)} son8sn hız=${spd.slice(-8).join(',')} kaçıyor=${fleeing} hedefim=${near === target} kale=${g.coast.forts.filter((f) => f.provoked).map((f) => f.isl.id).join('+') || '-'}` : 'bilinmiyor'); target = null; firstShot = null; }
           g.step(dt);
           continue;
         }
@@ -107,11 +126,15 @@ async function runSeed(browser, seed) {
         const pl = g.player;
         const k = pl.kin;
         if (i % 60 === 0) spd.push(Math.round(k.speed) + (fleeing ? 'k' : ''));
+        if (k.sail > 0) { speedSum += k.speed; speedN++; }
 
         // Kaç: bize saldıran ve hedefimiz olmayan silahlı gemi varsa (ya da can/tayfa azsa)
         const th = threat();
         const weakNow = pl.hp < pl.maxHp * 0.45 || pl.crew < pl.maxCrew * 0.5;
-        if (th && (th !== target || weakNow)) {
+        // Gerçek oyuncu gibi: saldıran gemi çok zayıfsa (canımızın 1/3'ünden az, topumuzun yarısından az) kaçmayız, döner savaşırız
+        const outgun = th && !weakNow && pl.hp > th.hp * 3 && pl.cannonsPerSide >= th.cannonsPerSide * 2;
+        if (th && outgun && target !== th) { target = th; firstShot = null; fought++; }
+        if (th && !outgun && (th !== target || weakNow)) {
           if (!fleeing) { fled++; fleeing = true; }
           target = null; firstShot = null;
           // Açık denize kaç: tehditten uzaklaşan yönler arasında kıyıya çarpmayan ve rüzgârı iyi olanı seç
@@ -205,7 +228,7 @@ async function runSeed(browser, seed) {
         if (i % 600 === 599) await new Promise((r) => setTimeout(r)); // tarayıcıyı dondurma
       }
       const ps = g.ps;
-      const end = { fled, spentRepair, spentCrew, gold: ps.gold, nam: ps.nam, crew: ps.crew, hp: Math.round(g.player.hp), maxHp: g.player.maxHp, shots: g.shotsFired, ship: ps.ship ?? ps.shipId, cargo: Object.values(ps.cargo).reduce((a, b) => a + b, 0) };
+      const end = { fled, fought, spentRepair, spentCrew, gold: ps.gold, nam: ps.nam, crew: ps.crew, hp: Math.round(g.player.hp), maxHp: g.player.maxHp, shots: g.shotsFired, ship: ps.ship ?? ps.shipId, cargo: Object.values(ps.cargo).reduce((a, b) => a + b, 0), avgSpeed: Math.round((speedSum / Math.max(1, speedN)) * 10) / 10, maxSpeed: g.player.handling.maxSpeed };
       return { trace: trace.slice(0, 60), causes, raids, deaths, end, simMinutes: (g.timeSec - startT) / 60, repairGold: repairHp * 2 };
     },
     MINUTES,

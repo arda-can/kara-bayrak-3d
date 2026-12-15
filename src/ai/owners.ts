@@ -43,12 +43,16 @@ export function pickOwner(rng: Rng, cat: Category, x: number, z: number, joined:
 export function pickTemplate(rng: Rng, cat: Category, progress: number): EnemyDef {
   switch (cat) {
     case 'merchant':
-      return pickWeighted(rng, [ENEMIES.merchantSloop, ENEMIES.merchantGalleon], (d) => d.spawnWeight);
-    case 'navy':
-      // Fırkateynler ilerleyen oyunda belirir
-      return progress >= 6 && rng() < 0.35 ? ENEMIES.navyFrigate : ENEMIES.navyPatrol;
-    case 'corsair':
-      return rng() < 0.6 ? ENEMIES.corsairGalliot : ENEMIES.rivalPirate;
+      return pickWeighted(rng, [ENEMIES.merchantSloop, ENEMIES.merchantTartane, ENEMIES.merchantGalleon, ENEMIES.merchantCarrack], (d) => d.spawnWeight);
+    case 'navy': {
+      // Fırkateynler ilerleyen oyunda belirir; kadırgalar kürekle her rüzgârda devriye gezer
+      if (progress >= 6 && rng() < 0.3) return ENEMIES.navyFrigate;
+      return rng() < 0.35 ? ENEMIES.navyGalley : ENEMIES.navyPatrol;
+    }
+    case 'corsair': {
+      const r = rng();
+      return r < 0.45 ? ENEMIES.corsairGalliot : r < 0.7 ? ENEMIES.corsairPolaka : ENEMIES.rivalPirate;
+    }
   }
 }
 

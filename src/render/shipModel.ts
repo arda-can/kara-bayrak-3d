@@ -9,6 +9,8 @@ export interface ShipModelSpec {
   cannonsPerSide: number;
   /** Kadırga tipi: iki yanda kürek sırası. */
   oars?: boolean;
+  /** Latin donanımı: her direkte eğik seren ve üçgen yelken. */
+  lateen?: boolean;
 }
 
 interface FactionLook {
@@ -458,7 +460,9 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
   // Direkler
   const mastZ = spec.masts === 1 ? [L * 0.06] : spec.masts === 2 ? [L * 0.2, -L * 0.14] : [L * 0.27, 0, -L * 0.25];
   const mainIndex = spec.masts === 3 ? 1 : 0;
-  const mastHeights = mastZ.map((_, i) => L * (i === mainIndex ? 0.95 : 0.78));
+  const mastHeights = mastZ.map((_, i) => L * (spec.lateen ? (i === mainIndex ? 0.78 : 0.64) : i === mainIndex ? 0.95 : 0.78));
+  /** Latin yelkenin seren boyu (direk sayısına göre, yelkenler üst üste binmesin). */
+  const lateenSpan = L * (spec.masts === 1 ? 0.5 : spec.masts === 2 ? 0.36 : 0.27);
 
   const sailMat = new THREE.MeshLambertMaterial({
     map: sailTexture(faction, faction === 'player'),
@@ -471,6 +475,7 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
   const sailPivots: THREE.Group[] = [];
   const jibs: THREE.Mesh[] = [];
   const tilt = new THREE.Group();
+  const lateenSails: [[number, number], [number, number], [number, number], number][] = [];
 
   mastZ.forEach((z, i) => {
     const mh = mastHeights[i];
@@ -483,7 +488,16 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
     pivot.position.set(0, deckY, z);
     const course = { top: mh * 0.58, w: W * 1.95, h: mh * 0.4 };
     const topsl = { top: mh * 0.94, w: W * 1.5, h: mh * 0.3 };
-    const layout = spec.masts >= 3 && i === mainIndex ? [course, { top: mh * 0.82, w: W * 1.7, h: mh * 0.28 }, { top: mh * 0.97, w: W * 1.25, h: mh * 0.17 }] : [course, topsl];
+    const layout = spec.lateen ? [] : spec.masts >= 3 && i === mainIndex ? [course, { top: mh * 0.82, w: W * 1.7, h: mh * 0.28 }, { top: mh * 0.97, w: W * 1.25, h: mh * 0.17 }] : [course, topsl];
+    if (spec.lateen) {
+      // Eğik seren: önde alçak, arkada yüksek; üçgen yelken rüzgâra göre bir yana şişer
+      const sp = lateenSpan * (i === mainIndex ? 1.15 : 1);
+      const tack: [number, number] = [deckY + mh * 0.16, z + sp * 0.56];
+      const peak: [number, number] = [deckY + mh * 1.04, z - sp * 0.5];
+      const clew: [number, number] = [deckY + mh * 0.13, z - sp * 0.36];
+      b.beam([0, tack[0] - 0.4 * s, tack[1] + sp * 0.08], [0, peak[0] + 0.5 * s, peak[1] - sp * 0.05], 0.15 * s, WOOD, 5);
+      lateenSails.push([tack, peak, clew, sp]);
+    }
     const yards = new GeoBuilder();
     layout.forEach((sl, k) => {
       yards.beam([-sl.w * 0.53, sl.top, 0], [sl.w * 0.53, sl.top, 0], 0.16 * s, WOOD, 5);
@@ -494,8 +508,7 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
       sails.push(sail);
       void k;
     });
-    const yardMesh = yards.build();
-    pivot.add(yardMesh);
+    if (layout.length > 0) pivot.add(yards.build());
     tilt.add(pivot);
     sailPivots.push(pivot);
 
@@ -523,8 +536,9 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
     tilt.add(m);
     jibs.push(m);
   };
-  addJib([[tipY, tipZ], [deckY + mastHeights[0] * 0.9, f0 + 0.2 * s], [deckY + mastHeights[0] * 0.3, f0 + L * 0.07]], L * 0.3);
-  if (spec.masts >= 2) {
+  for (const [tack, peak, clew, sp] of lateenSails) addJib([tack, peak, clew], sp * 0.9);
+  if (!spec.lateen) addJib([[tipY, tipZ], [deckY + mastHeights[0] * 0.9, f0 + 0.2 * s], [deckY + mastHeights[0] * 0.3, f0 + L * 0.07]], L * 0.3);
+  if (spec.masts >= 2 && !spec.lateen) {
     addJib([[deckY + L * 0.09, L * 0.5], [deckY + mastHeights[0] * 0.62, f0 + 0.2 * s], [deckY + mastHeights[0] * 0.16, f0 + L * 0.05]], L * 0.22);
     const mh = mastHeights[last];
     const zl = mastZ[last];

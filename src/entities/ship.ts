@@ -66,7 +66,7 @@ export class Ship {
 
   constructor(o: ShipOptions) {
     this.kin = { x: o.x, z: o.z, heading: o.heading, speed: 0, sail: 0 };
-    this.handling = { maxSpeed: o.maxSpeed, turnRate: o.turnRate };
+    this.handling = { maxSpeed: o.maxSpeed, turnRate: o.turnRate, windFloor: o.spec.oars && o.faction === 'player' ? CONFIG.wind.oarFloor : 0 };
     this.baseMaxSpeed = o.maxSpeed;
     this.hp = o.hp;
     this.maxHp = o.maxHp;
