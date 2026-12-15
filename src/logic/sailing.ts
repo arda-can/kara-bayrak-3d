@@ -10,6 +10,11 @@ export interface Kinematics {
   speed: number;
   /** Yelken kademesi: 0 dur, 1 yarım, 2 tam. */
   sail: number;
+  /** Karaya değdikten sonra kalan süre (sn): bu sürede gemi dururken de güçlü döner. */
+  aground?: number;
+  /** Kıyıda sıkışma sayacı ve kurtarma (bkz. world/land.ts collideShip). */
+  stuckT?: number;
+  free?: boolean;
 }
 
 export interface Handling {
@@ -47,7 +52,8 @@ export function stepKinematics(
     k.speed = Math.max(target, k.speed - (h.maxSpeed / CONFIG.sailing.decelTime) * dt);
   }
 
-  const min = CONFIG.sailing.minTurnFactor;
+  const min = k.aground ? CONFIG.sailing.groundTurnFactor : CONFIG.sailing.minTurnFactor;
+  if (k.aground) k.aground = Math.max(0, k.aground - dt);
   const speedFrac = h.maxSpeed > 0 ? clamp(k.speed / (h.maxSpeed * 0.5), 0, 1) : 0;
   const turnFactor = min + (1 - min) * speedFrac;
   k.heading = wrapAngle(k.heading + clamp(rudder, -1, 1) * h.turnRate * turnFactor * dt);

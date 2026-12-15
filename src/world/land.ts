@@ -325,8 +325,8 @@ export function nearestLand(x: number, z: number, inland = 20): { x: number; z: 
 }
 
 /**
- * Gemi (daire) ile kara çarpışması: karaya giren gemiyi denize iter.
- * true = çarpışma oldu.
+ * Eski çarpışma (tek çember, yarıçap boyun 0,32'si): yalnızca karşılaştırma ve analiz betikleri kullanır.
+ * Oyun collideShip kullanır. true = çarpışma oldu.
  */
 export function resolveLandCollision(k: { x: number; z: number }, radius: number): boolean {
   const d = coastDist(k.x, k.z) + radius;
@@ -334,6 +334,92 @@ export function resolveLandCollision(k: { x: number; z: number }, radius: number
   const n = seaward(k.x, k.z);
   k.x += n.x * (d + 0.5);
   k.z += n.z * (d + 0.5);
+  return true;
+}
+
+/** Gövde çemberlerinin boyuna konumları (boyun oranı): baş, orta, kıç. */
+const HULL_POINTS = [0.36, 0, -0.36] as const;
+
+/**
+ * Gemi ile kara çarpışması: gövde baştan kıça üç çemberle temsil edilir (yarıçap ≈ yarı genişlik).
+ * Uzun gemi kıyıya yan yanaşabilir ve dar geçitlerden geçer; burnu karaya değince yalnızca burun itilir.
+ * Karaya giren çemberler denize itilir. Dönen değer: en derin temasın denize bakan normali (temas yoksa null).
+ */
+export function resolveShipLand(k: { x: number; z: number; heading: number }, length: number, width: number): { x: number; z: number } | null {
+  const r = Math.max(3, width * 0.55);
+  const fx = Math.sin(k.heading);
+  const fz = Math.cos(k.heading);
+  let hit: { x: number; z: number } | null = null;
+  let worst = 0;
+  for (const s of HULL_POINTS) {
+    const px = k.x + fx * s * length;
+    const pz = k.z + fz * s * length;
+    const d = coastDist(px, pz) + r;
+    if (d <= 0) continue;
+    const n = seaward(px, pz);
+    k.x += n.x * (d + 0.3);
+    k.z += n.z * (d + 0.3);
+    if (d > worst) {
+      worst = d;
+      hit = n;
+    }
+  }
+  return hit;
+}
+
+/**
+ * Karaya sürtünen geminin hızı: burnu karaya ne kadar dikse o kadar yavaşlar.
+ * Kıyı boyunca sıyırarak giden gemi hızını büyük ölçüde korur (eskiden her temasta 5'e düşüyordu).
+ */
+export function groundedSpeed(speed: number, heading: number, n: { x: number; z: number }, maxSpeed: number): number {
+  const into = Math.max(0, -(Math.sin(heading) * n.x + Math.cos(heading) * n.z));
+  return Math.min(speed, maxSpeed * (1 - into) + 3);
+}
+
+/** Bu kadar saniye kıyıya dayanıp ilerleyemeyen gemi "sıkışmış" sayılır. */
+export const STUCK_SEC = 2.5;
+
+export interface HullState {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  /** Karaya değdikten sonra kalan güçlü dönüş süresi (sn). */
+  aground?: number;
+  /** Kıyıya dayalı, ilerleyemeden geçen süre (sn). */
+  stuckT?: number;
+  /** Sıkışma kurtarması: baş ve kıç kıyıdan geçebilir, yalnızca orta çember çarpışır. */
+  free?: boolean;
+}
+
+/** Gövdenin üç çemberi de suda mı? */
+function hullClear(k: HullState, length: number, width: number): boolean {
+  const r = Math.max(3, width * 0.55);
+  const fx = Math.sin(k.heading);
+  const fz = Math.cos(k.heading);
+  return HULL_POINTS.every((s) => coastDist(k.x + fx * s * length, k.z + fz * s * length) + r <= 0);
+}
+
+/**
+ * Gemi gövdesini karadan çıkarır ve sürtünmeye göre hızını düşürür. true = karaya değdi.
+ * Gövde boyundan dar bir geçitte enine kalan gemi dönemez: STUCK_SEC boyunca ilerleyemezse baş ve kıç
+ * geçici olarak kıyıdan geçebilir (orta çember yine çarpışır), gövde tamamen suya çıkınca normale döner.
+ */
+export function collideShip(k: HullState, length: number, width: number, maxSpeed: number, dt = 1 / 60): boolean {
+  const n = resolveShipLand(k, k.free ? 0 : length, width);
+  if (k.free && hullClear(k, length, width)) k.free = false;
+  if (!n) {
+    // Kıyıya dayanan gemide temas kare kare açılıp kapanır: kısa boşluklar sayacı sıfırlamasın
+    k.stuckT = k.aground && k.speed < 4 ? (k.stuckT ?? 0) + dt : 0;
+    return false;
+  }
+  k.speed = groundedSpeed(k.speed, k.heading, n, maxSpeed);
+  k.aground = 0.6;
+  k.stuckT = k.speed < 4 ? (k.stuckT ?? 0) + dt : 0;
+  if (k.stuckT > STUCK_SEC) {
+    k.free = true;
+    k.stuckT = 0;
+  }
   return true;
 }
 

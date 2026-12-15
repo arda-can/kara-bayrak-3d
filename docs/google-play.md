@@ -43,6 +43,8 @@ Doğrulama yoksa oyun yine çalışır, yalnızca üstte ince bir adres çubuğu
 
 - Geliştirici hesabı (tek seferlik 25 $).
 - Yeni uygulama → `app-release-bundle.aab`'yi önce **Dahili test** kanalına yükle ve kendi telefonunda dene (plan adım 9).
+- **Hedef API:** 31 Ağustos 2026'dan sonra yeni uygulama ve güncellemeler Android 16'yı (API 36) hedeflemeli. `bubblewrap build` sonrası `app/build.gradle` içindeki `targetSdkVersion` 36 değilse Bubblewrap'i güncelle (`npm i -g @bubblewrap/cli@latest`, sonra `bubblewrap update`).
+- **Kapalı test şartı:** 13 Kasım 2023'ten sonra açılan kişisel hesaplarda, üretime çıkmak için önce **en az 12 test kullanıcısı 14 gün boyunca** kapalı teste katılmış olmalı. 12–15 arkadaşının Gmail adresini topla, kapalı test kanalına ekle, bağlantıyı gönder; 14 gün dolunca Play Console → Kontrol paneli → "Üretime erişim başvurusu".
 - Mağaza kaydı: kısa ve uzun açıklama, 512 px simge (`public/icons/icon-512.png`), 1024×500 öne çıkan görsel, en az 2 yatay ekran görüntüsü.
 - İçerik derecelendirme anketi: çizgi film tarzı şiddet (gemi savaşı), kumar yok, kullanıcı etkileşimi yok.
 - **Gizlilik politikası:** oyun kişisel veri toplamaz. Kayıt ve isteğe bağlı oynanış kaydı yalnızca cihazdaki `localStorage`'da tutulur. Hazır sayfa: `https://arda-can.github.io/kara-bayrak-3d/gizlilik.html`.

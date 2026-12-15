@@ -2,7 +2,7 @@ import { k } from '../ui/device';
 import { updateEnemy, type AiWorld } from '../ai/enemyController';
 import { pickWaypoint } from '../ai/spawnRules';
 import { CONFIG } from '../data/config';
-import { coastDist, resolveLandCollision, terrainHeight } from '../world/land';
+import { coastDist, collideShip, terrainHeight } from '../world/land';
 import { Cannonball, Crate } from '../entities/projectiles';
 import type { Enemy, Ship } from '../entities/ship';
 import { applyDamage, broadsideShots, pointHitsShip, stepBall, type Side } from '../logic/combat';
@@ -186,7 +186,7 @@ export class CombatSystem {
       updateEnemy(e, world);
       stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt);
       applyWorldBounds(e.kin, dt);
-      resolveLandCollision(e.kin, e.length * 0.32);
+      collideShip(e.kin, e.length, e.width, e.handling.maxSpeed, dt);
       e.tickRigging(dt);
       e.tickReload(dt);
 

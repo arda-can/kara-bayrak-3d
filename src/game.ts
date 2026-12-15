@@ -50,7 +50,7 @@ import { Menus, loadSettings, type Settings } from './ui/menus';
 import { PortMenu } from './ui/portMenu';
 import { LandRenderer } from './world/landRenderer';
 import { TownRenderer, townSize } from './world/towns';
-import { resolveLandCollision, seaward } from './world/land';
+import { collideShip, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
 import { Ocean } from './world/ocean';
 
@@ -757,7 +757,7 @@ export class Game {
       pl.tickRigging(dt);
       stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt);
       this.borderDepth = applyWorldBounds(pl.kin, dt);
-      if (resolveLandCollision(pl.kin, pl.length * 0.32)) pl.kin.speed = Math.min(pl.kin.speed, 5);
+      collideShip(pl.kin, pl.length, pl.width, pl.handling.maxSpeed, dt);
       pl.tickReload(dt);
       if (this.input.isDown('KeyQ')) this.combat.fire(pl, 'port', 0, true);
       if (this.input.isDown('KeyE')) this.combat.fire(pl, 'starboard', 0, true);

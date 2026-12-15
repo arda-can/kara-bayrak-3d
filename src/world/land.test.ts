@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { stepKinematics, type Kinematics } from '../logic/sailing';
 import { HALF_H, HALF_W, latToZ, lonToX, WORLD_H, WORLD_W } from './geo';
-import { coastDist, countLandmasses, initLand, isWater, nearestSea, resolveLandCollision, seaLineClear, terrainHeight } from './land';
+import { coastDist, collideShip, countLandmasses, groundedSpeed, initLand, isWater, nearestSea, resolveLandCollision, resolveShipLand, seaLineClear, seaward, terrainHeight } from './land';
 
 const at = (lon: number, lat: number) => ({ x: lonToX(lon), z: latToZ(lat) });
 
@@ -52,6 +53,51 @@ describe('Akdeniz kara alanı', () => {
     }
     expect(resolveLandCollision(k2, 10)).toBe(true);
     expect(coastDist(k2.x, k2.z)).toBeLessThan(-9);
+  });
+
+  it('uzun gemi kıyıya yan yanaşabilir: gövde baştan kıça üç çember, yarıçap yarı genişlik', () => {
+    // Sicilya kıyısında, kıyıya paralel duran Büyük Kalyon (70 × 20): gövde yanı kıyıdan 4 birim açıkta
+    const c = nearestSea(at(14.2, 37.5).x, at(14.2, 37.5).z, 15);
+    const n = seaward(c.x, c.z);
+    const k = { x: c.x, z: c.z, heading: Math.atan2(n.z, -n.x), speed: 30 };
+    // Yeni çarpışma itmez (eski tek çember 22 birim yarıçapla iterdi)
+    const before = { x: k.x, z: k.z };
+    const hit = resolveShipLand(k, 70, 20);
+    if (coastDist(before.x, before.z) < -15) {
+      expect(hit).toBeNull();
+      expect(resolveLandCollision({ ...before }, 70 * 0.32)).toBe(true);
+    }
+    // Burnu karaya dik giren gemi neredeyse durur, kıyıya paralel sürten hızını korur
+    expect(groundedSpeed(30, Math.atan2(-n.x, -n.z), n, 34)).toBeLessThanOrEqual(3.01);
+    expect(groundedSpeed(30, Math.atan2(n.z, -n.x), n, 34)).toBeCloseTo(30);
+  });
+
+  it('karaya gömülen gemi her durumda denize çıkar', () => {
+    const p = at(26.2, 38.3); // Sakız adası
+    const sea = nearestSea(p.x, p.z, 0);
+    for (let a = 0; a < 8; a++) {
+      const k = { x: sea.x + (p.x - sea.x) * 0.02, z: sea.z + (p.z - sea.z) * 0.02, heading: (a * Math.PI) / 4, speed: 20 };
+      for (let i = 0; i < 4; i++) collideShip(k, 46, 14, 35);
+      const h = { x: Math.sin(k.heading), z: Math.cos(k.heading) };
+      for (const s of [0.36, 0, -0.36]) expect(coastDist(k.x + h.x * s * 46, k.z + h.z * s * 46)).toBeLessThan(0);
+    }
+  });
+
+  it('kıyıya dayanıp ilerleyemeyen gemi birkaç saniyede sıkışma kurtarmasına geçer', () => {
+    const p = at(24.57, 40.93); // Taşoz boğazı: büyük kalyonun eskiden takıldığı yer
+    const sea = nearestSea(p.x, p.z, 0);
+    const n = seaward(sea.x, sea.z);
+    const into = Math.atan2(-n.x, -n.z);
+    const k: Kinematics = { x: sea.x + n.x * 30, z: sea.z + n.z * 30, heading: into, speed: 0, sail: 2 };
+    let freedAt = -1;
+    // Oyuncu dümen düz, tam yelken karaya basıyor (temas kare kare açılıp kapanır)
+    for (let i = 0; i < 60 * 6 && freedAt < 0; i++) {
+      stepKinematics(k, 0, { maxSpeed: 35, turnRate: 0.5 }, into + Math.PI, 1 / 60);
+      collideShip(k, 70, 17, 35, 1 / 60);
+      if (k.free) freedAt = i / 60;
+    }
+    expect(freedAt).toBeGreaterThanOrEqual(2.5);
+    expect(freedAt).toBeLessThan(4);
   });
 
   it('Cebelitarık Boğazı ve Çanakkale geçilebilir; İtalya karadan geçilemez', () => {

@@ -52,6 +52,8 @@ export const CONFIG = {
     decelTime: 3.5,
     /** Dururken dümenin etkisi (tam hızdakinin oranı). */
     minTurnFactor: 0.35,
+    /** Karaya değen gemide dururken dümenin etkisi: burnuyla kıyıya takılan büyük gemi de dönüp kurtulsun. */
+    groundTurnFactor: 0.75,
     /** Dümenin hedef konuma gelme hızı (1/sn). */
     rudderRate: 3,
   },
