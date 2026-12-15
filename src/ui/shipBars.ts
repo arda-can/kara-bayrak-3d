@@ -12,12 +12,22 @@ export interface BarEntry {
   /** Teslim olmuş gemi: bar yerine "TESLİM" etiketi de gösterilir. */
   surrendered: boolean;
   faction: string;
+  /** Taraf etiketi (ör. "İspanyol · Ticaret") ve bayrak resmi. */
+  tag?: string;
+  flagUrl?: string;
+  /** Oyuncuya tavrı: renk kodu. */
+  stance?: 'hostile' | 'neutral' | 'friend';
+  /** Can çubuğu gösterilsin mi (hasarsız gemilerde yalnızca etiket). */
+  showBar?: boolean;
 }
 
 interface BarEl {
   root: HTMLElement;
   fill: HTMLElement;
+  track: HTMLElement;
   label: HTMLElement;
+  tag: HTMLElement;
+  flag: HTMLImageElement;
   seen: boolean;
 }
 
@@ -64,10 +74,13 @@ export class ShipBars {
       let b = this.bars.get(e.id);
       if (!b) {
         const root = el('div', 'shipbar', undefined, this.root);
+        const tagRow = el('div', 'shipbar-tag', undefined, root);
+        const flag = el('img', 'shipbar-flag', undefined, tagRow) as HTMLImageElement;
+        const tag = el('span', undefined, '', tagRow);
         const label = el('div', 'shipbar-name', e.name, root);
         const track = el('div', 'shipbar-track', undefined, root);
         const fill = el('div', 'shipbar-fill', undefined, track);
-        b = { root, fill, label, seen: true };
+        b = { root, fill, track, label, tag, flag, seen: true };
         this.bars.set(e.id, b);
       }
       b.seen = true;
@@ -81,6 +94,12 @@ export class ShipBars {
       if (b.label.textContent !== name) b.label.textContent = name;
       b.root.classList.toggle('surrendered', e.surrendered);
       b.root.dataset.faction = e.faction;
+      b.root.dataset.stance = e.stance ?? '';
+      const tag = e.tag ?? '';
+      if (b.tag.textContent !== tag) b.tag.textContent = tag;
+      if (e.flagUrl && b.flag.src !== e.flagUrl) b.flag.src = e.flagUrl;
+      b.flag.hidden = !e.flagUrl;
+      b.track.hidden = e.showBar === false;
     }
     for (const [id, b] of this.bars) {
       if (!b.seen) {

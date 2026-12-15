@@ -8,7 +8,7 @@ import { generateLoot } from '../logic/loot';
 import { DEG, dist } from '../logic/mathx';
 import { randRange } from '../logic/rng';
 import { behaviorFor, pickOwner, pickTemplate, shipName, type Category } from '../ai/owners';
-import { ownerColor, type OwnerId } from '../data/factions';
+import type { OwnerId } from '../data/factions';
 import { namLevel } from '../logic/crew';
 import type { Game } from '../game';
 
@@ -85,7 +85,7 @@ export class SpawnSystem {
     e.category = cat;
     e.behavior = behaviorFor(cat, owner, g.ps.rel, g.ps.group, namLevel(g.ps.nam));
     e.name = shipName(e.def, owner);
-    e.setFlag(ownerColor(owner));
+    e.setFlag(owner);
   }
 
   debugSpawn(type: EnemyTypeId): void {

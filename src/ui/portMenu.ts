@@ -1,4 +1,5 @@
-import { GROUPS, GROUP_IDS, STATES, STATE_IDS, ownerName } from '../data/factions';
+import { GROUPS, GROUP_IDS, STATES, STATE_IDS, ownerName, type OwnerId } from '../data/factions';
+import { flagDataUrl } from '../render/flags';
 import { portOwner } from '../logic/relations';
 import { HOSTILE_AT, canJoin, joinGroup, leaveGroup, memberDiscount, relationLabel } from '../logic/relations';
 import { CONFIG } from '../data/config';
@@ -36,11 +37,15 @@ export interface PortApi {
 
 type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair';
 const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım' };
+/** Sekme simgeleri (CSS ::before ile; metin değişmez). */
+const TAB_ICONS: Record<Tab, string> = { market: '⚖', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨' };
 
 /** Liman menüsü: Pazar, Tersane, Meyhane (adaya göre) ve Onarım sekmeleri. */
 export class PortMenu {
   private readonly root: HTMLElement;
   private readonly title: HTMLElement;
+  private readonly flag: HTMLImageElement;
+  private readonly owner: HTMLElement;
   private readonly sub: HTMLElement;
   private readonly status: HTMLElement;
   private readonly tabs: HTMLElement;
@@ -56,9 +61,12 @@ export class PortMenu {
     this.root.hidden = true;
     const panel = el('div', 'parchment port-panel', undefined, this.root);
     const head = el('div', 'port-head', undefined, panel);
-    const titles = el('div', undefined, undefined, head);
-    this.title = el('h2', undefined, '', titles);
-    this.sub = el('div', 'dim', '', titles);
+    const titles = el('div', 'port-titles', undefined, head);
+    this.flag = el('img', 'port-flag', undefined, titles) as HTMLImageElement;
+    const tcol = el('div', undefined, undefined, titles);
+    this.title = el('h2', undefined, '', tcol);
+    this.owner = el('div', 'port-owner', '', tcol);
+    this.sub = el('div', 'dim port-desc', '', tcol);
     this.status = el('div', 'port-status', '', head);
     this.tabs = el('div', 'tabs', undefined, panel);
     this.body = el('div', 'port-body', undefined, panel);
@@ -73,6 +81,7 @@ export class PortMenu {
 
   open(island: IslandDef): void {
     this.island = island;
+    document.body.classList.add('in-port');
     const avail = this.availableTabs();
     this.tab = avail[0];
     this.root.hidden = false;
@@ -83,6 +92,7 @@ export class PortMenu {
     if (this.root.hidden) return;
     this.root.hidden = true;
     this.island = null;
+    document.body.classList.remove('in-port');
     this.api.closed();
   }
 
@@ -105,6 +115,9 @@ export class PortMenu {
     const stats = computeStats(p.shipId, p.upgrades);
     this.title.textContent = isl.name;
     this.sub.textContent = isl.description;
+    const own = portOwner(isl);
+    this.owner.textContent = own ? ownerName(own) : 'Bağımsız liman';
+    this.flag.src = flagDataUrl(own ?? (isl.owner === 'corsair' ? 'karaBayrak' : 'none'));
     this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}  ·  Tayfa ${p.crew}/${stats.crew}`;
 
     this.tabs.replaceChildren();
@@ -113,6 +126,7 @@ export class PortMenu {
         this.tab = t;
         this.render();
       }, `tab${t === this.tab ? ' active' : ''}`);
+      b.dataset.icon = TAB_ICONS[t];
       this.tabs.appendChild(b);
     }
 
@@ -133,6 +147,26 @@ export class PortMenu {
   private renderMarket(isl: IslandDef, p: PlayerState, capacity: number): void {
     const m = this.api.market();
     const day = this.api.day();
+    // Ambar durumu + doğrudan büyütme (tersaneli limanlarda)
+    const holdRow = el('div', 'hold-row', undefined, this.body);
+    const used = cargoUsed(p.cargo);
+    const holdBar = el('div', 'hold-bar', undefined, holdRow);
+    el('div', 'hold-fill', undefined, holdBar).style.width = `${Math.min(100, (used / Math.max(1, capacity)) * 100).toFixed(0)}%`;
+    el('span', 'hold-text', `Ambar ${used} / ${capacity}`, holdBar);
+    if (isl.services.shipyard) {
+      const ck = checkUpgrade(p, 'cargo', isl);
+      if (ck.ok || ck.reason === 'gold') {
+        const next = Math.floor(SHIPS[p.shipId].cargo * (1 + UPGRADES.cargo.perLevel * (p.upgrades.cargo + 1)));
+        const b = button(`Ambarı büyüt → ${next} · ${fmt(ck.cost)} altın`, () => this.act(() => {
+          const r = buyUpgrade(p, 'cargo', isl);
+          if (r.ok) {
+            this.api.spent('upgrade', r.cost);
+            this.api.notify(`Ambar büyüdü: ${next} yer`, 'good');
+          }
+        }), 'btn small', holdRow);
+        b.disabled = !ck.ok;
+      }
+    }
     const table = el('table', 'grid', undefined, this.body);
     const hr = el('tr', undefined, undefined, el('thead', undefined, undefined, table));
     for (const h of ['Mal', 'Ambarda', 'Alış', 'Satış', '', '']) el('th', undefined, h, hr);
@@ -322,13 +356,16 @@ export class PortMenu {
       }
     }
     const t = el('table', 'rel-table', undefined, box);
-    const row = (name: string, v: number, mine = false) => {
+    const row = (id: OwnerId, name: string, v: number, mine = false) => {
       const tr = el('tr', mine ? 'mine' : '', undefined, t);
-      el('td', '', name, tr);
+      const nameTd = el('td', '', undefined, tr);
+      const img = el('img', 'rel-flag', undefined, nameTd) as HTMLImageElement;
+      img.src = flagDataUrl(id);
+      el('span', undefined, name, nameTd);
       el('td', v >= 15 ? 'good' : v <= HOSTILE_AT ? 'bad' : 'dim', `${relationLabel(v)} (${v > 0 ? '+' : ''}${Math.round(v)})`, tr);
     };
-    for (const s of STATE_IDS) row(STATES[s].name, p.rel[s]);
-    for (const g of GROUP_IDS) if (g !== 'karaBayrak' || p.group === g || isl.id === GROUPS[g].home) row(GROUPS[g].name + (GROUPS[g].aggressive ? ' ⚔' : ''), p.rel[g], p.group === g);
+    for (const s of STATE_IDS) row(s, STATES[s].name, p.rel[s]);
+    for (const g of GROUP_IDS) if (g !== 'karaBayrak' || p.group === g || isl.id === GROUPS[g].home) row(g, GROUPS[g].name + (GROUPS[g].aggressive ? ' ⚔' : ''), p.rel[g], p.group === g);
   }
 
   private hire(p: PlayerState, n: number, maxCrew: number, price: number): void {

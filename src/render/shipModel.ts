@@ -177,6 +177,41 @@ function flagTexture(): THREE.CanvasTexture {
 
 // ---------------------------------------------------------------- gövde
 
+function lighten(c: number, f: number): number {
+  const r = Math.min(255, Math.round(((c >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((c >> 8) & 255) * f));
+  const bl = Math.min(255, Math.round((c & 255) * f));
+  return (r << 16) | (g << 8) | bl;
+}
+
+const SHIRTS = [0xf2ece0, 0xb3261e, 0x2e5c9a, 0xd9c27a, 0x5a7d3a, 0xe8e2d4];
+const crewBody = new THREE.BoxGeometry(1, 1, 1);
+const crewHead = new THREE.IcosahedronGeometry(1, 0);
+
+/** Güvertede tayfa figürleri (görsel; sayı gemi boyuna göre). */
+function deckCrew(b: GeoBuilder, d: Dims, count: number): void {
+  const s = d.s;
+  for (let i = 0; i < count; i++) {
+    const t = -0.55 + (i + 0.5) / count * 1.1 + (Math.random() - 0.5) * 0.08;
+    const wd = halfWidth(d, t) * 0.62;
+    const x = (Math.random() * 2 - 1) * wd;
+    const z = t * (d.L / 2);
+    const y = sheerAt(d, t) + 0.02;
+    const shirt = SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
+    b.put(crewBody, 0x3a2f28, [x, y + 0.45 * s, z], [0, Math.random() * 3, 0], [0.42 * s, 0.9 * s, 0.32 * s]);
+    b.put(crewBody, shirt, [x, y + 1.25 * s, z], [0, Math.random() * 3, 0], [0.56 * s, 0.8 * s, 0.38 * s]);
+    b.put(crewHead, 0xd9a77a, [x, y + 1.9 * s, z], [0, 0, 0], [0.26 * s, 0.28 * s, 0.26 * s]);
+  }
+}
+
+/** Güverte tahtası çizgileri. */
+function deckPlanks(b: GeoBuilder, d: Dims): void {
+  const s = d.s;
+  for (const f of [-0.6, -0.3, 0, 0.3, 0.6]) {
+    b.put(new THREE.BoxGeometry(0.07 * s, 0.03, d.L * 0.72), 0x8a6a3e, [f * d.W * 0.4, d.deckY + 0.03, -d.L * 0.02]);
+  }
+}
+
 interface Dims {
   L: number;
   W: number;
@@ -255,7 +290,8 @@ function buildHull(b: GeoBuilder, d: Dims, look: FactionLook, spec: ShipModelSpe
   loft(b, d, ['k0', 'k1', 'k2'], look.bottom);
   loft(b, d, ['k2', 'k3'], look.hull);
   loft(b, d, ['k3', 'k4'], look.trim);
-  loft(b, d, ['k4', 'k5', 'r0'], look.hull);
+  loft(b, d, ['k4', 'k5'], look.hull);
+  loft(b, d, ['k5', 'r0'], lighten(look.hull, 1.3));
   loft(b, d, ['r0', 'r1'], look.trim);
   loft(b, d, ['r1', 'r2'], WOOD);
   loft(b, d, ['r2', 'dk'], DECK);
@@ -366,12 +402,15 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
     }
   }
 
-  // Kıç kasarası
-  if (spec.masts >= 2) {
+  deckPlanks(b, d);
+  deckCrew(b, d, Math.max(3, Math.min(12, Math.round(L / 3.5))));
+
+  // Kıç kasarası (tek direklilerde alçak)
+  {
     const tq = -0.68;
     const wd = halfWidth(d, tq) * 0.92;
     const base = sheerAt(d, tq);
-    const qh = H * 0.55;
+    const qh = H * (spec.masts >= 2 ? 0.55 : 0.32);
     const len = L * 0.28;
     const zc = tq * (L / 2) + len * 0.1;
     b.put(new THREE.BoxGeometry(wd * 2, qh, len), look.hull, [0, base + qh / 2, zc]);

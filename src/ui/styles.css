@@ -1323,3 +1323,234 @@ body.is-touch #game canvas {
     font-size: 15px;
   }
 }
+
+/* Mini harita: dokununca büyür */
+.minimap {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.18s ease-out;
+}
+
+.minimap.big {
+  transform: scale(1.7);
+  transform-origin: top right;
+  z-index: 15;
+}
+
+@media (max-height: 520px) {
+  .minimap.big {
+    transform: scale(1.12);
+  }
+}
+
+/* Gemi etiketi: bayrak + taraf (renk = oyuncuya tavrı) */
+.shipbar {
+  width: 120px;
+}
+
+.shipbar-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000, 0 0 4px #000;
+  margin-bottom: 1px;
+}
+
+.shipbar-flag {
+  width: 21px;
+  height: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.shipbar[data-stance='hostile'] .shipbar-tag {
+  color: #ff8a7a;
+}
+
+.shipbar[data-stance='neutral'] .shipbar-tag {
+  color: #ffe38a;
+}
+
+.shipbar[data-stance='friend'] .shipbar-tag {
+  color: #8fe88a;
+}
+
+.shipbar-track[hidden] {
+  display: none;
+}
+
+.rel-flag {
+  width: 24px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+}
+
+/* Pazar: ambar çubuğu + büyütme */
+.hold-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 6px;
+}
+
+.hold-bar {
+  position: relative;
+  flex: 1;
+  max-width: 320px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(60, 40, 15, 0.18);
+  border: 1px solid rgba(60, 40, 15, 0.45);
+  overflow: hidden;
+}
+
+.hold-fill {
+  height: 100%;
+  background: linear-gradient(#c9a25a, #8a6427);
+}
+
+.hold-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------ liman: 3D şehir solda, panel sağda */
+.overlay.port {
+  justify-content: flex-end;
+  background: linear-gradient(90deg, rgba(8, 20, 34, 0) 0%, rgba(8, 20, 34, 0) 35%, rgba(8, 20, 34, 0.45) 100%);
+}
+
+.overlay.port .port-panel {
+  width: min(820px, 64vw);
+  margin-right: 2vw;
+  background: linear-gradient(rgba(240, 226, 190, 0.94), rgba(222, 200, 152, 0.94));
+}
+
+.port-titles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.port-flag {
+  width: 54px;
+  height: 36px;
+  border: 2px solid var(--wood);
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  flex: none;
+}
+
+.port-owner {
+  font-size: 13px;
+  font-weight: bold;
+  color: #6b3a12;
+  letter-spacing: 0.3px;
+}
+
+@media (max-height: 520px) {
+  .overlay.port .port-panel {
+    width: 64vw;
+    margin-right: 0;
+    border-radius: 0;
+  }
+
+  .port-flag {
+    width: 36px;
+    height: 24px;
+  }
+
+  .port-desc {
+    display: none;
+  }
+
+  .overlay.port .port-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .overlay.port .port-status {
+    font-size: 12px;
+  }
+
+  body.is-touch .overlay.port .tab {
+    padding: 3px 8px;
+    font-size: 13px;
+  }
+
+  .overlay.port .grid {
+    font-size: 13px;
+  }
+
+  body.is-touch .overlay.port .grid td.actions .btn.small {
+    padding: 4px 7px;
+    font-size: 13px;
+    min-width: 34px;
+  }
+
+  .overlay.port .grid td.actions + td.actions {
+    padding-left: 4px;
+  }
+}
+
+/* Telefonda en fazla iki bildirim (gemiyi kapatmasın) */
+body.is-touch .notes .note:nth-last-child(n + 3) {
+  display: none;
+}
+
+.tab[data-icon]::before {
+  content: attr(data-icon) ' ';
+}
+
+/* Limandayken şehri kapatan kartlar gizli */
+body.in-port .tutorial {
+  display: none;
+}
+
+/* ------------------------------------------------------------ batınca kurtarma + deneme reklamı */
+
+.death-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 25;
+}
+.death-card .parchment {
+  pointer-events: auto;
+  max-width: min(440px, 88vw);
+  text-align: center;
+  animation: note-in 0.3s ease-out;
+}
+.death-card p { margin: 6px 0 12px; }
+.death-actions { display: flex; flex-direction: column; gap: 8px; }
+.death-actions .btn { width: 100%; }
+.ad-demo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.88);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+}
+.ad-demo-card { text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.ad-demo-tag { font-size: 12px; letter-spacing: 2px; opacity: 0.7; }
+.ad-demo-body { font-size: 18px; max-width: 80vw; }
+.ad-demo-count { font-size: 26px; color: var(--gold); }

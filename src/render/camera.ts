@@ -26,7 +26,10 @@ export class FollowCamera {
   private base = 130;
   private dist = 130;
   private targetZoom = 1;
-  readonly pitch = 32 * DEG;
+  /** Oyuncunun kamerayı gemi etrafında döndürmesi (radyan; 0 = kıçtan bakış). */
+  orbit = 0;
+  /** Eğim (oyuncu parmakla değiştirebilir). */
+  pitch = 32 * DEG;
   private shake = 0;
   private readonly look = new THREE.Vector3();
 
@@ -49,7 +52,12 @@ export class FollowCamera {
   }
 
   get maxDist(): number {
-    return this.base * 2.8;
+    return this.base * 3.2;
+  }
+
+  /** Kamera gerçek bakış yönü (gemi yönü + oyuncunun döndürmesi). */
+  get viewYaw(): number {
+    return this.yaw + this.orbit;
   }
 
   resize(aspect: number): void {
@@ -59,13 +67,31 @@ export class FollowCamera {
 
   /** Kamera uzaklığı gemi boyuyla ölçeklenir; küçük şalupa da büyük kalyon da ekranda aynı boyda görünür. */
   setShipLength(len: number): void {
-    this.base = len * 6.2;
+    this.base = len * 5.4;
     this.dist = this.base * this.targetZoom;
   }
 
   /** Fare tekerleği: yakınlaştır/uzaklaştır (sınırlı). */
   zoom(wheelDelta: number, sensitivity: number): void {
-    this.targetZoom = clamp(this.targetZoom + wheelDelta * 0.0013 * sensitivity, 0.55, 2.8);
+    this.targetZoom = clamp(this.targetZoom + wheelDelta * 0.0013 * sensitivity, 0.45, 3.2);
+  }
+
+  /** İki parmak sıkıştırma: oranla yakınlaştır (>1 uzaklaştırır). */
+  zoomBy(factor: number): void {
+    this.targetZoom = clamp(this.targetZoom * factor, 0.45, 3.2);
+  }
+
+  /** Parmakla döndürme / eğme. */
+  rotateBy(dYaw: number, dPitch: number): void {
+    this.orbit = wrapAngle(this.orbit + dYaw);
+    this.pitch = clamp(this.pitch + dPitch, 12 * DEG, 72 * DEG);
+  }
+
+  /** Çift dokunuş: kamerayı geminin arkasına geri al. */
+  resetView(): void {
+    this.orbit = 0;
+    this.pitch = 32 * DEG;
+    this.targetZoom = 1;
   }
 
   addShake(amount: number): void {
@@ -90,8 +116,9 @@ export class FollowCamera {
     const D = o.dist ?? this.dist;
     const ahead = o.ahead ?? D * AHEAD;
     const p = o.pitch ?? this.pitch;
-    const fx = Math.sin(this.yaw);
-    const fz = Math.cos(this.yaw);
+    const vy = this.yaw + (o.dist === undefined ? this.orbit : 0);
+    const fx = Math.sin(vy);
+    const fz = Math.cos(vy);
     this.look.set(this.focus.x + fx * ahead, 0, this.focus.z + fz * ahead);
 
     const sx = (Math.random() - 0.5) * this.shake;

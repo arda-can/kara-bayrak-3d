@@ -30,7 +30,7 @@ const marti = ISLAND_BY_ID.cerbe;
 
 describe('veri tabloları (tasarım belgesiyle uyum)', () => {
   it('oyuncu gemileri tablosu', () => {
-    expect(SHIPS.sloop).toMatchObject({ hp: 100, cannonsPerSide: 3, cargo: 20, crew: 12 });
+    expect(SHIPS.sloop).toMatchObject({ hp: 100, cannonsPerSide: 3, cargo: 30, crew: 12 });
     expect(SHIPS.brigantine).toMatchObject({ hp: 220, cannonsPerSide: 6, cargo: 45, crew: 30, price: 2500, tier: 2 });
     expect(SHIPS.frigate).toMatchObject({ hp: 600, cannonsPerSide: 13, cargo: 90, crew: 70, price: 16000, tier: 4 });
     expect(SHIPS.galleon).toMatchObject({ hp: 800, cannonsPerSide: 16, cargo: 160, crew: 100, price: 25000, tier: 4 });
@@ -51,7 +51,7 @@ describe('veri tabloları (tasarım belgesiyle uyum)', () => {
     expect(UPGRADES.cannons.basePrice).toBe(350);
     expect(UPGRADES.sails.basePrice).toBe(300);
     expect(UPGRADES.rudder.basePrice).toBe(200);
-    expect(UPGRADES.cargo.basePrice).toBe(250);
+    expect(UPGRADES.cargo.basePrice).toBe(180);
     expect(UPGRADES.gunCrew.basePrice).toBe(300);
   });
 
@@ -147,7 +147,7 @@ describe('geliştirmeler', () => {
     const s = computeStats('sloop', createNewPlayer().upgrades);
     expect(s.maxHp).toBe(100);
     expect(s.cannonsPerSide).toBe(3);
-    expect(s.cargo).toBe(20);
+    expect(s.cargo).toBe(30);
     expect(s.maxSpeed).toBe(SHIPS.sloop.maxSpeed);
     expect(s.turnRate).toBeCloseTo(SHIPS.sloop.turnRateDeg * DEG);
     expect(s.reloadSec).toBe(4);
@@ -161,7 +161,7 @@ describe('geliştirmeler', () => {
     expect(s.damageMult).toBeCloseTo(1.6); // +%60
     expect(s.maxSpeed).toBeCloseTo(SHIPS.sloop.maxSpeed * 1.3); // +%30
     expect(s.turnRate).toBeCloseTo(SHIPS.sloop.turnRateDeg * DEG * 1.4); // +%40
-    expect(s.cargo).toBe(35); // +%75
+    expect(s.cargo).toBe(67); // +%125
     expect(s.reloadSec).toBeCloseTo(2.4); // -%40
     expect(computeStats('brigantine', { ...up, hull: 1 }).maxHp).toBe(253);
   });

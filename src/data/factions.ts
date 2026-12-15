@@ -118,6 +118,11 @@ export function ownerName(id: OwnerId): string {
   return (STATES as Record<string, StateDef>)[id]?.name ?? GROUPS[id as GroupId]?.name ?? id;
 }
 
+/** Kısa sıfat: "İspanyol", "Uskok" (gemi etiketleri için). */
+export function ownerAdj(id: OwnerId): string {
+  return (STATES as Record<string, StateDef>)[id]?.adj ?? GROUPS[id as GroupId]?.short ?? id;
+}
+
 export function ownerColor(id: OwnerId): number {
   return (STATES as Record<string, StateDef>)[id] ? POWER_COLORS[id as StateId] : GROUPS[id as GroupId]?.color ?? 0x777777;
 }

@@ -33,7 +33,7 @@ export const BRANCH_NAMES: Record<ShipBranch, string> = { oar: 'Kürekli', war: 
 // Dönüş (derece/sn): çok iyi 46+, iyi 38, orta 29, kötü 20
 export const SHIPS: Record<ShipId, ShipDef> = {
   kayik: { id: 'kayik', name: 'Kayık (Fırkata)', tier: 1, branch: 'oar', hp: 80, cannonsPerSide: 2, maxSpeed: 44, turnRateDeg: 52, cargo: 12, crew: 24, price: 600, soldAt: null, length: 20, width: 6, masts: 1, oars: true },
-  sloop: { id: 'sloop', name: 'Şalupa', tier: 1, branch: 'war', hp: 100, cannonsPerSide: 3, maxSpeed: 42, turnRateDeg: 46, cargo: 20, crew: 12, price: 0, soldAt: null, length: 22, width: 7.5, masts: 1 },
+  sloop: { id: 'sloop', name: 'Şalupa', tier: 1, branch: 'war', hp: 100, cannonsPerSide: 3, maxSpeed: 42, turnRateDeg: 46, cargo: 30, crew: 12, price: 0, soldAt: null, length: 22, width: 7.5, masts: 1 },
   tartane: { id: 'tartane', name: 'Tartane', tier: 1, branch: 'cargo', hp: 110, cannonsPerSide: 2, maxSpeed: 36, turnRateDeg: 36, cargo: 35, crew: 10, price: 900, soldAt: null, length: 24, width: 8, masts: 1 },
   kalyata: { id: 'kalyata', name: 'Kalyata', tier: 2, branch: 'oar', hp: 160, cannonsPerSide: 4, maxSpeed: 41, turnRateDeg: 46, cargo: 25, crew: 50, price: 1800, soldAt: null, length: 28, width: 7.5, masts: 2, oars: true },
   brigantine: { id: 'brigantine', name: 'Brigantin', tier: 2, branch: 'war', hp: 220, cannonsPerSide: 6, maxSpeed: 36, turnRateDeg: 38, cargo: 45, crew: 30, price: 2500, soldAt: null, length: 30, width: 9.5, masts: 2 },

@@ -221,9 +221,9 @@ const MINI_RANGE = 1500;
  * Mini harita: oyuncunun çevresi, ekranla aynı yönde (gemi hep yukarı bakar).
  * Adalar ve yakın düşmanlar gösterilir; harita sınırı kırmızı çizgidir.
  */
-function drawMini(ctx: CanvasRenderingContext2D, size: number, d: MapData): void {
+function drawMini(ctx: CanvasRenderingContext2D, size: number, d: MapData, range = MINI_RANGE): void {
   const c = size / 2;
-  const s = c / MINI_RANGE;
+  const s = c / range;
   const px = d.player.x;
   const pz = d.player.z;
   const rot = d.player.heading - Math.PI;
@@ -315,16 +315,28 @@ export class Minimap {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly size = 200;
+  private readonly wrap: HTMLElement;
+  /** Dokununca büyür ve daha geniş alanı gösterir. */
+  big = false;
+  private last: MapData | null = null;
 
   constructor(parent: HTMLElement) {
-    const wrap = el('div', 'minimap', undefined, parent);
-    this.canvas = el('canvas', undefined, undefined, wrap);
+    this.wrap = el('div', 'minimap', undefined, parent);
+    this.canvas = el('canvas', undefined, undefined, this.wrap);
     this.ctx = setupCanvas(this.canvas, this.size);
-    el('span', 'minimap-key', 'M: harita', wrap);
+    el('span', 'minimap-key', 'M: harita · tıkla: büyüt', this.wrap);
+    this.wrap.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.big = !this.big;
+      this.wrap.classList.toggle('big', this.big);
+      if (this.last) this.draw(this.last);
+    });
   }
 
   draw(d: MapData): void {
-    drawMini(this.ctx, this.size, d);
+    this.last = d;
+    drawMini(this.ctx, this.size, d, this.big ? MINI_RANGE * 2.2 : MINI_RANGE);
   }
 }
 

@@ -15,7 +15,7 @@ const STEER_RANGE = 70;
 /**
  * Dokunmatik kontroller: sol başparmak dümen + yelken, sağ başparmak iki borda + eylem + mermi,
  * üstte duraklat ve harita. Düğmeler Input'a sanal tuş kodu yollar; oyun mantığı değişmez.
- * Ekranda iki parmakla sıkıştırma yakınlaştırır.
+ * Boş ekranda: tek parmak kamerayı döndürür, iki parmak yakınlaştırır/çevirir, çift dokunuş sıfırlar.
  */
 export class TouchControls {
   readonly root: HTMLElement;
@@ -161,27 +161,64 @@ export class TouchControls {
     area.addEventListener('pointercancel', end);
   }
 
+  /** Kamera hareketleri (oyun bağlar): yakınlaştırma oranı, döndürme, sıfırlama. */
+  onZoom: ((factor: number) => void) | null = null;
+  onRotate: ((dYaw: number, dPitch: number) => void) | null = null;
+  onResetView: (() => void) | null = null;
+
+  /**
+   * Boş ekranda parmak hareketleri: tek parmak sürükle = kamerayı döndür/eğ,
+   * iki parmak = sıkıştırarak yakınlaştır + çevirerek döndür, çift dokun = kamerayı geminin arkasına al.
+   */
   private bindPinch(canvas: HTMLElement): void {
-    let last = 0;
-    const span = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    canvas.addEventListener(
-      'touchstart',
-      (e) => {
-        if (e.touches.length === 2) last = span(e.touches);
-      },
-      { passive: true },
-    );
-    canvas.addEventListener(
-      'touchmove',
-      (e) => {
-        if (e.touches.length !== 2) return;
-        const s = span(e.touches);
-        if (last > 0) this.input.wheel += (last - s) * 4;
-        last = s;
-      },
-      { passive: true },
-    );
-    canvas.addEventListener('touchend', () => (last = 0), { passive: true });
+    const pts = new Map<number, { x: number; y: number }>();
+    let lastTap = 0;
+    let moved = 0;
+    const pair = () => {
+      const [a, b] = [...pts.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = 0;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      if (pts.size === 1) {
+        const dx = e.clientX - p.x;
+        const dy = e.clientY - p.y;
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved > 6) this.onRotate?.(-dx * 0.008, dy * 0.005);
+        p.x = e.clientX;
+        p.y = e.clientY;
+      } else if (pts.size === 2) {
+        const before = pair();
+        p.x = e.clientX;
+        p.y = e.clientY;
+        const after = pair();
+        moved += 10;
+        if (before.d > 20 && after.d > 20) {
+          this.onZoom?.(before.d / after.d);
+          let da = after.ang - before.ang;
+          if (da > Math.PI) da -= Math.PI * 2;
+          if (da < -Math.PI) da += Math.PI * 2;
+          this.onRotate?.(-da, 0);
+        }
+      }
+    });
+    const end = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size === 0 && moved < 6 && e.pointerType !== 'mouse') {
+        const now = performance.now();
+        if (now - lastTap < 320) this.onResetView?.();
+        lastTap = now;
+      }
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
   }
 }
 

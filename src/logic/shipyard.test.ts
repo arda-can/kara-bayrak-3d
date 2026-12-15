@@ -148,7 +148,7 @@ describe('gemiler ve satın alma', () => {
   it('geliştirmeler büyük gemide de oranla uygulanır', () => {
     const s = computeStats('flagship', { hull: 5, cannons: 0, sails: 0, rudder: 0, cargo: 5, gunCrew: 0 });
     expect(s.maxHp).toBe(Math.round(2400 * 1.75));
-    expect(s.cargo).toBe(Math.floor(320 * 1.75));
+    expect(s.cargo).toBe(Math.floor(320 * 2.25));
     expect(s.cannonsPerSide).toBe(30);
   });
 });

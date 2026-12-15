@@ -18,6 +18,10 @@ export class PortSystem {
   reopenPort: IslandDef | null = null;
   /** Akın yapılabilecek düşman liman. */
   raidTarget: IslandDef | null = null;
+  /** Şu an yanaşılmış liman (liman kamerası için). */
+  current: IslandDef | null = null;
+  /** Limana giriş anı (kamera süzülmesi için). */
+  enteredAt = 0;
 
   constructor(private readonly g: Game) {}
 
@@ -32,6 +36,8 @@ export class PortSystem {
     g.player.sailDmg = 0; // limanda yelkenler yamanır
     this.portLock = isl.id;
     g.portVisits++;
+    this.current = isl;
+    this.enteredAt = performance.now();
     g.save();
     g.telemetry.docked();
     g.portMenu.open(isl);
@@ -39,6 +45,7 @@ export class PortSystem {
 
   close(): void {
     const g = this.g;
+    this.current = null;
     g.refreshPlayerStats();
     g.mode = 'playing';
     g.save();

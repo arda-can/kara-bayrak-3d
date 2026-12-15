@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DataTexture, MeshPhongMaterial } from 'three';
+import type { DataTexture, MeshBasicMaterial } from 'three';
 import { GRID_H, GRID_W, latToZ, lonToX } from './geo';
 import { rawSdf } from './land';
 import { Ocean } from './ocean';
@@ -7,7 +7,7 @@ import { Ocean } from './ocean';
 describe('kıyı suyu: kara alanı dokusu', () => {
   it('okyanus tüm Akdeniz için tek bir kara dokusu kullanır; kara ve deniz doğru kodlanır', () => {
     const ocean = new Ocean();
-    const mat = ocean.mesh.material as MeshPhongMaterial;
+    const mat = ocean.mesh.material as MeshBasicMaterial;
     const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' } as Parameters<typeof mat.onBeforeCompile>[0];
     mat.onBeforeCompile(shader, {} as Parameters<typeof mat.onBeforeCompile>[1]);
     const tex = shader.uniforms.uLand.value as DataTexture;

@@ -8,6 +8,7 @@ import type { Side } from '../logic/combat';
 import type { Loot } from '../logic/loot';
 import { angleDiff, clamp, lerp } from '../logic/mathx';
 import type { Handling, Kinematics } from '../logic/sailing';
+import { flagTexture } from '../render/flags';
 import { WHITE_FLAG, buildShipModel, type ShipModelSpec, type ShipView } from '../render/shipModel';
 import { waveHeight } from '../world/ocean';
 
@@ -118,6 +119,8 @@ export class Ship {
   }
 
   showWhiteFlag(): void {
+    this.view.flagMat.map = null;
+    this.view.flagMat.needsUpdate = true;
     this.view.flagMat.color.set(WHITE_FLAG);
     this.view.flagMat.emissive.set(WHITE_FLAG);
     this.view.flagPivot.scale.setScalar(1.7);
@@ -210,8 +213,13 @@ export class Enemy extends Ship {
     this.name = def.name;
   }
 
-  setFlag(color: number): void {
-    this.view.flagMat.color.set(color);
-    this.view.flagMat.emissive.set(color);
+  /** Sahibinin bayrağını çeker (uzaktan tanınsın diye büyük). */
+  setFlag(owner: OwnerId): void {
+    const m = this.view.flagMat;
+    m.map = flagTexture(owner);
+    m.color.set(0xffffff);
+    m.emissive.set(0x333333);
+    m.needsUpdate = true;
+    this.view.flagPivot.scale.setScalar(1.6);
   }
 }

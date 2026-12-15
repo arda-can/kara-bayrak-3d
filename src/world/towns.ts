@@ -6,6 +6,9 @@ import { hashString, mulberry32, type Rng } from '../logic/rng';
 import { GeoBuilder } from '../render/geoBuilder';
 import { BEACH_W, coastDist, terrainHeight } from './land';
 import * as M from './medDecor';
+import { flagTexture } from '../render/flags';
+import { portOwner } from '../logic/relations';
+import type { OwnerId } from '../data/factions';
 
 /** Devletlerin bayrak renkleri. */
 export { POWER_COLORS };
@@ -37,27 +40,94 @@ interface Spot {
   h: number;
 }
 
+interface SpotOpts {
+  gap?: number;
+  slope?: number;
+  maxH?: number;
+  /** Kıyıdan en az / en çok uzaklık. */
+  minCoast?: number;
+  maxCoast?: number;
+  avoid?: { x: number; z: number; r: number }[];
+}
+
 /** Şehir merkezinin çevresinde kurulabilir (alçak, düz, karada) noktalar. */
-function spots(cx: number, cz: number, rng: Rng, count: number, rMax: number): Spot[] {
+/** Yer seçimi parça parça yapılır (yield): büyük şehir kurulumu birkaç kareye yayılabilsin. */
+function* spots(cx: number, cz: number, rng: Rng, count: number, rMax: number, o: SpotOpts = {}): Generator<void, Spot[], void> {
+  const gap = o.gap ?? 11;
   const out: Spot[] = [];
-  for (let n = 0; n < count * 12 && out.length < count; n++) {
+  for (let n = 0; n < count * 14 && out.length < count; n++) {
+    if ((n & 63) === 63) yield;
     const a = rng() * Math.PI * 2;
     const r = Math.sqrt(rng()) * rMax;
     const x = cx + Math.sin(a) * r;
     const z = cz + Math.cos(a) * r;
     const d = coastDist(x, z);
-    if (d < BEACH_W * 0.7 || d > 320) continue;
+    if (d < (o.minCoast ?? BEACH_W * 0.7) || d > (o.maxCoast ?? 320)) continue;
     const h = terrainHeight(x, z);
     const slope = Math.abs(terrainHeight(x + 4, z) - terrainHeight(x - 4, z)) + Math.abs(terrainHeight(x, z + 4) - terrainHeight(x, z - 4));
-    if (slope > 5 || h > 55) continue;
-    if (out.some((s) => Math.hypot(s.x - x, s.z - z) < 11)) continue;
+    if (slope > (o.slope ?? 5) || h > (o.maxH ?? 55)) continue;
+    if (out.some((s) => Math.hypot(s.x - x, s.z - z) < gap)) continue;
+    if (o.avoid?.some((v) => Math.hypot(v.x - x, v.z - z) < v.r)) continue;
     out.push({ x, z, h });
   }
   return out;
 }
 
-/** Bir limanın kasabası: kültüre göre evler, ibadethane, sur, iskele, bayrak. Grup yerel koordinatta. */
+export type TownSize = 'city' | 'large' | 'town' | 'village';
+
+/** Dönemin büyük liman şehirleri: yüzlerce ev, sur, kale, fener. */
+const CITIES = new Set([
+  'istanbul', 'cezayir', 'venedik', 'tunus', 'iskenderiye', 'napoli', 'cenova', 'marsilya', 'barselona', 'lizbon',
+  'palermo', 'izmir', 'selanik', 'valensiya', 'trablus', 'ostia', 'malta', 'rodos', 'kandiye', 'beyrut',
+]);
+
+export function townSize(def: IslandDef): TownSize {
+  if (CITIES.has(def.id)) return 'city';
+  if (def.services.shipyard) return 'large';
+  if (def.services.market) return 'town';
+  return 'village';
+}
+
+const SIZES: Record<TownSize, { houses: number; r: number; gap: number; s: number }> = {
+  city: { houses: 260, r: 230, gap: 9, s: 1.25 },
+  large: { houses: 140, r: 170, gap: 9.5, s: 1.05 },
+  town: { houses: 60, r: 115, gap: 10, s: 1 },
+  village: { houses: 20, r: 70, gap: 10.5, s: 0.9 },
+};
+
+/** Liman sahibinin bayrağı (korsan limanlarında kara bayrak). */
+function flagOwner(def: IslandDef): OwnerId | 'player' | 'none' {
+  if (def.owner === 'corsair') return portOwner(def) ?? 'karaBayrak';
+  return def.owner;
+}
+
+const flagGeo = new THREE.PlaneGeometry(1, 1, 3, 1);
+flagGeo.translate(0.5, 0, 0);
+
+/** Dokulu büyük bayrak (direk GeoBuilder'da, kumaş ayrı mesh). */
+function bigFlag(b: GeoBuilder, group: THREE.Group, owner: OwnerId | 'player' | 'none', x: number, y: number, z: number, h: number): void {
+  M.banner(b, x, y, z, h, 0xd9d2bf);
+  const mat = new THREE.MeshLambertMaterial({ map: flagTexture(owner), side: THREE.DoubleSide, emissive: 0x222222 });
+  const m = new THREE.Mesh(flagGeo, mat);
+  const w = h * 0.42;
+  m.scale.set(w, w * 0.66, 1);
+  m.position.set(x + 0.2, y + h - w * 0.36, z);
+  m.rotation.y = Math.PI * 0.15;
+  m.userData.flag = true;
+  group.add(m);
+}
+
+/** Bir limanın şehri: kültüre ve büyüklüğe göre evler, ibadethaneler, kale, sur, liman, tersane. */
 export function buildTown(def: IslandDef): THREE.Group {
+  const it = townSteps(def);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Kasaba kurulumu adım adım: her `yield` bir ara verme noktasıdır (TownRenderer süre bütçesiyle ilerletir). */
+export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
   const rng = mulberry32(hashString(def.id));
   const group = new THREE.Group();
   const b = new GeoBuilder();
@@ -67,76 +137,224 @@ export function buildTown(def: IslandDef): THREE.Group {
   const dx = def.townX - def.x;
   const dz = def.townZ - def.z;
   const len = Math.hypot(dx, dz) || 1;
-  if (coastDist(cx, cz) > 200 || coastDist(cx, cz) < 10) {
-    for (let t = 0; t < len + 400; t += 8) {
-      const x = def.x + (dx / len) * t;
-      const z = def.z + (dz / len) * t;
-      if (coastDist(x, z) > 45) {
-        cx = x;
-        cz = z;
-        break;
-      }
+  const size = townSize(def);
+  const S = SIZES[size];
+  // Şehir limana yaslanır: demirleme noktasından karaya doğru yürü, kıyının biraz gerisine kur
+  const inland = 40 + S.r * 0.3;
+  // İlk kara parçasında kal: dar bir dilse en geniş noktasına kur, öteki kıyıya geçme
+  let best = -Infinity;
+  let onLand = false;
+  for (let t = 0; t < len + 600; t += 8) {
+    const x = def.x + (dx / len) * t;
+    const z = def.z + (dz / len) * t;
+    const cd = coastDist(x, z);
+    if (cd > 0) onLand = true;
+    else if (onLand && cd < -10) break;
+    if (onLand && cd > best) {
+      best = cd;
+      cx = x;
+      cz = z;
     }
+    if (cd >= inland) break;
   }
   group.position.set(cx, 0, cz);
   const L = (x: number, z: number) => [x - cx, z - cz] as const;
 
   const walls = WALLS[def.style];
   const roofs = ROOFS[def.style];
-  const big = def.services.shipyard ? 1.4 : def.services.market ? 1 : 0.7;
-  const houses = spots(cx, cz, rng, Math.round(26 * big), 120 * big);
-  houses.forEach((s, i) => {
-    const [lx, lz] = L(s.x, s.z);
-    const yaw = rng() * Math.PI * 2;
-    if (i === 0) {
-      if (def.style === 'ottoman') M.mosque(b, lx, s.h, lz, 1);
+  const big = size === 'city' || size === 'large';
+  const hilly = size === 'city' ? { slope: 8, maxH: 95 } : { slope: 6, maxH: 70 };
+  const avoid: { x: number; z: number; r: number }[] = [];
+  const reserve = (sp: Spot | undefined, r: number) => {
+    if (sp) avoid.push({ x: sp.x, z: sp.z, r });
+    return sp;
+  };
+  const muslim = def.style === 'ottoman' || def.style === 'maghreb' || def.owner === 'ottoman' || def.owner === 'tunis' || def.owner === 'morocco' || def.owner === 'corsair';
+
+  // --- Önemli yapılar: önce yer ayır, evler etraflarına dizilsin
+  const landmarkSpots = yield* spots(cx, cz, rng, 6, S.r * 0.75, { gap: 44, minCoast: 30, ...hilly });
+  const highest = [...landmarkSpots].sort((a, b2) => b2.h - a.h)[0];
+  const central = landmarkSpots.filter((s2) => s2 !== highest).sort((a, b2) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b2.x - cx, b2.z - cz));
+  const worship = reserve(central[0], 30 * S.s);
+  const second = size === 'city' ? reserve(central[1], 26 * S.s) : undefined;
+  const palaceSpot = size === 'city' ? reserve(central[2], 28 * S.s) : undefined;
+  const castle = big || def.style === 'fortress' ? reserve(highest, 40) : undefined;
+
+  if (worship) {
+    const [lx, lz] = L(worship.x, worship.z);
+    const yaw = rng() * Math.PI;
+    if (def.style === 'greek') M.church(b, lx, worship.h, lz, yaw, 1.2 * S.s, 0xf8f8f4, 0x3f6fae);
+    else if (muslim) {
+      if (big) M.grandMosque(b, lx, worship.h, lz, size === 'city' ? 1.05 : 0.8, size === 'city' && def.style === 'ottoman' ? 4 : 2, yaw);
       else if (def.style === 'maghreb') {
-        M.flatHouse(b, rng, lx, s.h, lz, yaw, pick(rng, walls), 1.5);
-        M.squareMinaret(b, lx + 9, s.h, lz, 1);
-      } else if (def.style === 'italian' || def.style === 'iberian') M.church(b, lx, s.h, lz, yaw, 1, pick(rng, walls), pick(rng, roofs));
-      else if (def.style === 'greek') M.windmill(b, rng, lx, s.h, lz);
-      else M.bastion(b, lx, s.h, lz, 6, 14);
-      return;
+        M.flatHouse(b, rng, lx, worship.h, lz, yaw, pick(rng, walls), 2);
+        M.squareMinaret(b, lx + 12, worship.h, lz, 1.3);
+      } else M.mosque(b, lx, worship.h, lz, S.s);
+    } else if (big) M.cathedral(b, lx, worship.h, lz, yaw, size === 'city' ? 1 : 0.8, pick(rng, walls), pick(rng, roofs));
+    else if (def.style !== 'cove') M.church(b, lx, worship.h, lz, yaw, S.s, pick(rng, walls), pick(rng, roofs));
+  }
+  if (second) {
+    const [lx, lz] = L(second.x, second.z);
+    if (muslim) M.grandMosque(b, lx, second.h, lz, 0.75, 2, rng() * Math.PI);
+    else M.church(b, lx, second.h, lz, rng() * Math.PI, 1.3, pick(rng, walls), pick(rng, roofs));
+  }
+  if (palaceSpot) {
+    const [lx, lz] = L(palaceSpot.x, palaceSpot.z);
+    M.palace(b, lx, palaceSpot.h, lz, rng() * Math.PI, 1, pick(rng, walls), pick(rng, roofs), def.style === 'maghreb' || def.style === 'ottoman');
+  }
+  if (castle) {
+    const [lx, lz] = L(castle.x, castle.z);
+    if (def.style === 'maghreb' || def.style === 'fortress') M.citadel(b, lx, castle.h, lz, size === 'city' ? 56 : 44, def.style === 'maghreb' ? 0xe6dcc4 : MED_STONE);
+    else if (def.style === 'ottoman') M.roundTower(b, lx, castle.h, lz, 6, 34, 0xcfc5ae, 0x5a4a3a);
+    else {
+      M.keep(b, lx, castle.h, lz, 16, 30);
+      M.bastion(b, lx + 16, castle.h, lz + 10, 5, 18);
+      M.bastion(b, lx - 16, castle.h, lz - 10, 5, 18);
     }
-    if (def.style === 'maghreb' || (def.style === 'ottoman' && rng() < 0.35)) M.flatHouse(b, rng, lx, s.h, lz, yaw, pick(rng, walls));
-    else M.roofHouse(b, rng, lx, s.h, lz, yaw, pick(rng, walls), pick(rng, roofs));
+    bigFlag(b, group, flagOwner(def), lx + 3, castle.h + (def.style === 'ottoman' ? 40 : 30), lz + 3, 16);
+  }
+
+  yield;
+  // --- Evler
+  const houses = yield* spots(cx, cz, rng, S.houses, S.r, { gap: S.gap, avoid, ...hilly });
+  for (let i = 0; i < houses.length; i++) {
+    if (i % 16 === 15) yield;
+    const s2 = houses[i];
+    const [lx, lz] = L(s2.x, s2.z);
+    const yaw = rng() * Math.PI * 2;
+    // Büyük şehirlerde merkeze yakın evler daha yüksek (2-3 kat)
+    const tall = size === 'city' && Math.hypot(s2.x - cx, s2.z - cz) < S.r * 0.45 ? 1.35 : 1;
+    if (def.style === 'maghreb' || (def.style === 'ottoman' && rng() < 0.35) || (def.style === 'greek' && rng() < 0.6)) M.flatHouse(b, rng, lx, s2.h, lz, yaw, pick(rng, walls), tall);
+    else M.roofHouse(b, rng, lx, s2.h, lz, yaw, pick(rng, walls), pick(rng, roofs), tall);
+  }
+
+  // --- Ağaçlar (bahçeler)
+  const trees = yield* spots(cx, cz, rng, size === 'city' ? 40 : size === 'large' ? 26 : 14, S.r * 1.1, { gap: 7, avoid, minCoast: 8, slope: 9, maxH: 90 });
+  for (const t of trees) {
+    if (houses.some((h2) => Math.hypot(h2.x - t.x, h2.z - t.z) < 7)) continue;
+    const [lx, lz] = L(t.x, t.z);
+    if (def.style === 'maghreb') M.datePalm(b, rng, lx, t.h, lz);
+    else if (def.style === 'ottoman' || def.style === 'italian') (rng() < 0.6 ? M.cypress : M.umbrellaPine)(b, rng, lx, t.h, lz);
+    else M.olive(b, rng, lx, t.h, lz);
+  }
+
+  yield;
+  // --- Sur: büyük şehir ve kalelerde, şehrin karaya bakan kenarında burçlar ve duvarlar
+  if (big || def.style === 'fortress') {
+    const n = size === 'city' ? 14 : 9;
+    // Sur evlerin gerçek sınırını çevirsin (boş tarlaları değil)
+    const ds = houses.map((h2) => Math.hypot(h2.x - cx, h2.z - cz)).sort((a, b2) => a - b2);
+    const ringR = (ds[Math.floor(ds.length * 0.88)] ?? S.r * 0.8) + 16;
+    const ring: Spot[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rng() * 0.2;
+      const x = cx + Math.sin(a) * ringR;
+      const z = cz + Math.cos(a) * ringR;
+      const d = coastDist(x, z);
+      if (d < 12 || d > 400) {
+        ring.push({ x: NaN, z: NaN, h: 0 });
+        continue;
+      }
+      ring.push({ x, z, h: terrainHeight(x, z) });
+    }
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      if (Number.isNaN(a.x)) continue;
+      const [ax, az] = L(a.x, a.z);
+      M.bastion(b, ax, a.h, az, 5.5, 15);
+      const nb = ring[(i + 1) % ring.length];
+      if (!Number.isNaN(nb.x) && Math.hypot(nb.x - a.x, nb.z - a.z) < 220 && Math.abs(nb.h - a.h) < 30) {
+        const [bx, bz] = L(nb.x, nb.z);
+        M.rampart(b, ax, a.h, az, bx, nb.h, bz, 11);
+      }
+    }
+  }
+
+  yield;
+  // --- Liman: iskeleler, rıhtım, dalgakıran + fener, demirli tekneler, tersane
+  const px = -dz / len;
+  const pz = dx / len;
+  const shoreFrom = (lat: number): { x: number; z: number } | null => {
+    for (let t = 0; t < len + 400; t += 4) {
+      const x = def.x + px * lat + (dx / len) * t;
+      const z = def.z + pz * lat + (dz / len) * t;
+      if (coastDist(x, z) > -2) return { x, z };
+    }
+    return null;
+  };
+  const laterals = size === 'city' ? [0, -38, 38, -76, 76] : size === 'large' ? [0, -40, 40] : size === 'town' ? [0, 36] : [0];
+  let boats = size === 'city' ? 8 : size === 'large' ? 5 : size === 'town' ? 3 : 1;
+  laterals.forEach((lat, i) => {
+    const sh = shoreFrom(lat);
+    if (!sh) return;
+    const pierLen = i === 0 ? 40 : 30;
+    const [ax, az] = L(sh.x, sh.z);
+    const [bx, bz] = L(sh.x - (dx / len) * pierLen, sh.z - (dz / len) * pierLen);
+    M.pier(b, ax, az, bx, bz);
+    if (i === 0) M.banner(b, ax, Math.max(0, terrainHeight(sh.x, sh.z)), az, 12, POWER_COLORS[def.owner]);
+    for (let k = 0; k < 2 && boats > 0; k++, boats--) {
+      const t = 0.45 + k * 0.35;
+      const side = k % 2 === 0 ? 1 : -1;
+      M.mooredBoat(b, rng, ax + (bx - ax) * t + px * 7 * side, az + (bz - az) * t + pz * 7 * side, Math.atan2(bx - ax, bz - az), 1 + rng() * 0.3);
+    }
   });
-
-  // Kale: sur halkası ve burçlar (kale tarzı veya tersaneli büyük liman)
-  if (def.style === 'fortress' || def.services.shipyard) {
-    const ring = spots(cx, cz, rng, 6, 70);
-    for (const s of ring.slice(0, 4)) {
-      const [lx, lz] = L(s.x, s.z);
-      M.bastion(b, lx, s.h, lz, 5 + rng() * 2, 12 + rng() * 6);
+  if (big) {
+    // Taş rıhtım ana iskelenin iki yanında, dalgakıran ve fener bir uçta
+    const a0 = shoreFrom(-95);
+    const a1 = shoreFrom(95);
+    if (a0 && a1) {
+      const [qx0, qz0] = L(a0.x, a0.z);
+      const [qx1, qz1] = L(a1.x, a1.z);
+      M.quay(b, qx0, qz0, qx1, qz1, 8);
     }
-    for (let i = 0; i + 1 < Math.min(4, ring.length); i++) {
-      const [ax, az] = L(ring[i].x, ring[i].z);
-      const [bx, bz] = L(ring[i + 1].x, ring[i + 1].z);
-      if (Math.hypot(bx - ax, bz - az) < 90) M.rampart(b, ax, ring[i].h, az, bx, ring[i + 1].h, bz, 9);
+    const mole = shoreFrom(120);
+    if (mole) {
+      const out = 70;
+      const ex = mole.x - (dx / len) * out;
+      const ez = mole.z - (dz / len) * out;
+      const [mx0, mz0] = L(mole.x, mole.z);
+      const [mx1, mz1] = L(ex, ez);
+      M.quay(b, mx0, mz0, mx1, mz1, 10);
+      const fx = ex - px * 45;
+      const fz = ez - pz * 45;
+      const [fx1, fz1] = L(fx, fz);
+      M.quay(b, mx1, mz1, fx1, fz1, 10);
+      M.lighthouse(b, fx1, 3, fz1);
+    }
+  }
+  if (def.services.shipyard) {
+    const sheds = size === 'city' ? 5 : 3;
+    for (let i = 0; i < sheds; i++) {
+      const sh = shoreFrom(-140 - i * 16);
+      if (!sh) continue;
+      const ix = sh.x + (dx / len) * 14;
+      const iz = sh.z + (dz / len) * 14;
+      const [lx, lz] = L(ix, iz);
+      M.shed(b, lx, Math.max(0.5, terrainHeight(ix, iz)), lz, Math.atan2(dx, dz), 30);
     }
   }
 
-  // İskele: demirleme noktasına bakan kıyıdan denize
-  for (let t = 0; t < len + 400; t += 4) {
-    const x = def.x + (dx / len) * t;
-    const z = def.z + (dz / len) * t;
-    if (coastDist(x, z) > -2) {
-      const [ax, az] = L(x, z);
-      const [bx, bz] = L(x - (dx / len) * 34, z - (dz / len) * 34);
-      M.pier(b, ax, az, bx, bz);
-      M.banner(b, ax, Math.max(0, terrainHeight(x, z)), az, 12, POWER_COLORS[def.owner]);
-      break;
+  // --- Pazar tenteleri (çarşı) şehrin kıyıya yakın merkezinde
+  if (def.services.market && size !== 'village') {
+    const stalls = yield* spots(cx, cz, rng, size === 'city' ? 14 : 8, S.r * 0.5, { gap: 6, avoid, minCoast: 18 });
+    for (const st of stalls) {
+      if (houses.some((h2) => Math.hypot(h2.x - st.x, h2.z - st.z) < 6)) continue;
+      const [lx, lz] = L(st.x, st.z);
+      M.awning(b, rng, lx, st.h, lz, rng() * Math.PI);
     }
   }
 
-  // Şehrin en yüksek noktasında büyük bayrak
-  const top = houses.reduce<Spot | null>((m, s) => (!m || s.h > m.h ? s : m), null);
-  if (top) {
-    const [lx, lz] = L(top.x, top.z);
-    M.banner(b, lx + 6, top.h, lz + 6, 18, POWER_COLORS[def.owner]);
+  // Kalesi olmayan kasabalarda en yüksek evin yanında bayrak
+  if (!castle) {
+    const top = houses.reduce<Spot | null>((m, s2) => (!m || s2.h > m.h ? s2 : m), null);
+    if (top) {
+      const [lx, lz] = L(top.x, top.z);
+      bigFlag(b, group, flagOwner(def), lx + 6, top.h, lz + 6, 14);
+    }
   }
 
   if (b.count === 0) return group;
+  yield;
   const mesh = b.build(townMaterial);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -144,12 +362,18 @@ export function buildTown(def: IslandDef): THREE.Group {
   return group;
 }
 
+const MED_STONE = 0xc9bfa8;
+
 const townMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+/** Kare başına kasaba kurulumuna ayrılan süre (ms). */
+const TOWN_BUDGET_MS = 3;
 
 /** Kasabaları kameraya yakınken kurar, uzaklaşınca kaldırır. */
 export class TownRenderer {
   readonly group = new THREE.Group();
   private readonly built = new Map<string, THREE.Group>();
+  private job: { def: IslandDef; it: Generator<void, THREE.Group, void> } | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -159,24 +383,55 @@ export class TownRenderer {
   }
 
   update(cx: number, cz: number, force = false): void {
-    let budget = force ? Infinity : 1;
     for (const p of this.places) {
       const d = Math.hypot(p.townX - cx, p.townZ - cz);
       const have = this.built.get(p.id);
-      if (d < 2300 && !have && budget > 0) {
-        budget--;
-        const g = buildTown(p);
-        this.group.add(g);
-        this.built.set(p.id, g);
-      } else if (d > 2900 && have) {
-        this.group.remove(have);
-        have.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-        this.built.delete(p.id);
+      if (d < 2300 && !have) {
+        if (force) {
+          if (this.job?.def === p) this.job = null;
+          this.add(p, buildTown(p));
+        } else if (!this.job) this.job = { def: p, it: townSteps(p) };
+      } else if (d > 2900) {
+        if (this.job?.def === p) this.job = null; // yarım kalan kurulum bırakılır
+        if (have) {
+          this.group.remove(have);
+          have.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.userData.flag) (m.material as THREE.Material).dispose();
+            else m.geometry?.dispose();
+          });
+          this.built.delete(p.id);
+        }
+      }
+    }
+    // Yeni kasaba kare başına küçük bir süre bütçesiyle kurulur: telefonda yarım saniyelik donma olmasın
+    const job = this.job;
+    if (job) {
+      const t0 = performance.now();
+      for (;;) {
+        const r = job.it.next();
+        if (r.done) {
+          this.job = null;
+          this.add(job.def, r.value);
+          break;
+        }
+        if (performance.now() - t0 > TOWN_BUDGET_MS) break;
       }
     }
   }
 
+  private add(def: IslandDef, g: THREE.Group): void {
+    this.group.add(g);
+    this.built.set(def.id, g);
+  }
+
   get count(): number {
     return this.built.size;
+  }
+
+  /** Kurulmuş şehrin merkezi (yoksa limanın şehir noktası). */
+  center(def: IslandDef): { x: number; z: number } {
+    const g = this.built.get(def.id);
+    return g ? { x: g.position.x, z: g.position.z } : { x: def.townX, z: def.townZ };
   }
 }

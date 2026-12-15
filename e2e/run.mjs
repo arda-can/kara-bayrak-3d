@@ -184,7 +184,7 @@ scenario('gemi satın alma: şalupadan Büyük Kalyon\'a', async ({ browser }) =
       });
       check('yük sığmıyorsa Baştarda alınamaz (düğme yok, neden yazılı)', !blocked.btn && blocked.text.includes('Ambar sığmıyor'), blocked.text.slice(-60));
       const cur = await ev(page, () => [...document.querySelectorAll('.port-body tbody tr')].find((r) => r.firstChild.textContent.includes('şu an')).textContent);
-      check('"şu an" satırı geliştirmeli ambarı gösterir (256)', cur.includes('256'), cur);
+      check('"şu an" satırı geliştirmeli ambarı gösterir (320)', cur.includes('320'), cur);
       await ev(page, () => { window.game.ps.cargo.wine = 60; });
       await clickText(page, '.tab', 'Gemiler');
     }

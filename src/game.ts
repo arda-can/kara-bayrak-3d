@@ -16,8 +16,9 @@ import { applyDeathPenalty, dayOf, inPortZone } from './logic/rules';
 import { applyWorldBounds, stepKinematics } from './logic/sailing';
 import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
-import { applyDeed, driftRelations, navyHunts, type Deed } from './logic/relations';
-import { GROUPS, STATES, isState, type OwnerId } from './data/factions';
+import { HOSTILE_AT, applyDeed, driftRelations, navyHunts, type Deed } from './logic/relations';
+import { flagDataUrl } from './render/flags';
+import { GROUPS, STATES, isState, ownerAdj, type OwnerId } from './data/factions';
 import { AMMO, merchantsFear, namLevel, namTitle } from './logic/crew';
 import { createWind, updateWind, windMultiplier, type WindState } from './logic/wind';
 import { FixedLoop } from './loop';
@@ -30,6 +31,8 @@ import { fmt } from './ui/dom';
 import { GAME_VERSION, TelemetryRecorder, type Context as TelemetryContext, type TargetView } from './logic/telemetry';
 import { TUTORIAL_STEPS, TutorialState, isTutorialDone, setTutorialDone } from './logic/tutorial';
 import { TutorialPanel } from './ui/tutorialPanel';
+import { DeathCard } from './ui/deathCard';
+import { ads } from './platform/ads';
 import { TouchControls, enterImmersive } from './ui/touch';
 import { device } from './ui/device';
 import { Hud, Notifications } from './ui/hud';
@@ -44,7 +47,7 @@ import { BigMap, Minimap, type MapData } from './ui/maps';
 import { Menus, loadSettings, type Settings } from './ui/menus';
 import { PortMenu } from './ui/portMenu';
 import { LandRenderer } from './world/landRenderer';
-import { TownRenderer } from './world/towns';
+import { TownRenderer, townSize } from './world/towns';
 import { resolveLandCollision, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
 import { Ocean } from './world/ocean';
@@ -57,6 +60,9 @@ const FOG_FAR = 1300;
 const DRAW_DIST = 1450;
 /** Düşmanın can çubuğu bu mesafeden yakında görünür. */
 const BAR_DIST = 650;
+/** Hasarsız gemilerin bayrak etiketinin göründüğü uzaklık. */
+const LABEL_DIST = 560;
+const CATEGORY_NAMES = { merchant: 'Ticaret', navy: 'Donanma', corsair: 'Korsan' } as const;
 
 const memoryStorage = (): StorageLike => {
   const m = new Map<string, string>();
@@ -82,6 +88,8 @@ export class Game {
   readonly ocean: Ocean;
   readonly land: LandRenderer;
   readonly towns: TownRenderer;
+  /** Liman görünümünde sahnenin yana kaydırılması (ekran oranı). */
+  private viewShift = 0;
   readonly sun: SunRig;
   readonly effects: Effects;
   readonly fog: THREE.Fog;
@@ -93,6 +101,7 @@ export class Game {
 
   // Arayüz
   readonly notes: Notifications;
+  private deathCard: DeathCard;
   readonly bars: ShipBars;
   readonly dmgAcc = new Map<number, { ship: Ship; dmg: number; t: number; taken: boolean }>();
   readonly hud: Hud;
@@ -166,12 +175,18 @@ export class Game {
     this.hud = new Hud(ui);
     this.minimap = new Minimap(this.hud.root);
     this.touch = new TouchControls(ui, this.input, this.renderer.domElement);
+    this.touch.onZoom = (f) => this.cam.zoomBy(f);
+    this.touch.onRotate = (dy, dp) => {
+      if (this.mode === 'playing' || this.mode === 'dead') this.cam.rotateBy(dy, dp);
+    };
+    this.touch.onResetView = () => this.cam.resetView();
     this.input.onDeviceChange = (d) => {
       device.touch = d === 'touch';
       document.body.classList.toggle('is-touch', device.touch);
     };
     document.body.classList.toggle('is-touch', device.touch);
     this.notes = new Notifications(ui);
+    this.deathCard = new DeathCard(ui);
     this.bigMap = new BigMap(ui);
     this.bigMap.onClose = () => {
       if (this.mode !== 'map') return;
@@ -253,6 +268,7 @@ export class Game {
     window.addEventListener('resize', () => {
       this.applyQuality();
       this.cam.resize(window.innerWidth / window.innerHeight);
+      this.viewShift = -1; // görünüm kaydırması yeni boyuta göre yeniden kurulsun
     });
     // Sekme arka plana alınınca veya pencere odağı kaybolunca oyun duraklar.
     // Geri dönünce kendiliğinden devam ETMEZ: oyuncu "Devam"a basar.
@@ -404,6 +420,7 @@ export class Game {
   ): void {
     this.clearEntities();
     this.notes.clear();
+    this.deathCard.hide();
     this.ps = ps;
     this.market = market;
     this.wind = wind;
@@ -552,6 +569,7 @@ export class Game {
   toMainMenu(): void {
     this.save();
     this.telemetry.endSession({ ...this.ps.cargo });
+    this.deathCard.hide();
     this.mode = 'menu';
     this.hud.setVisible(false);
     this.menus.showMain();
@@ -595,14 +613,36 @@ export class Game {
     pl.kin.sail = 0;
     this.effects.splash(pl.kin.x, pl.kin.z, 2);
     // Ceza hemen uygulanır ve kaydedilir; sayfayı yenilemek cezadan kurtarmaz
+    const lostCargo = { ...this.ps.cargo };
     const pen = applyDeathPenalty(this.ps);
     this.save(this.portSpawn(this.ps.lastPort));
     if (this.telemetry.enabled) this.telemetry.died(pen.goldLost, pen.cargoLost);
     this.notes.push('Gemin batıyor!', 'bad');
     this.notes.push(`Yükün tamamı (${pen.cargoLost} mal) ve ${fmt(pen.goldLost)} altın kayboldu`, 'bad');
+    if (ads().ready()) this.offerRevive(pen.goldLost, pen.cargoLost, lostCargo);
   }
 
-  respawn(): void {
+  /** Ödüllü reklam: izlenirse altın ve yük geri gelir, gemi tam canla limanda başlar. */
+  private offerRevive(goldLost: number, cargoLost: number, cargo: PlayerState['cargo']): void {
+    this.deathCard.show({
+      goldLost,
+      cargoLost,
+      onWatch: async () => {
+        const r = await ads().showRewarded('batınca kurtarma');
+        if (r !== 'rewarded' || this.mode !== 'dead') return false;
+        this.ps.gold += goldLost;
+        this.ps.cargo = cargo;
+        this.ps.hp = computeStats(this.ps.shipId, this.ps.upgrades).maxHp;
+        this.deathCard.hide();
+        this.respawn(true);
+        return true;
+      },
+      onContinue: () => this.deathCard.hide(),
+    });
+  }
+
+  respawn(revived = false): void {
+    this.deathCard.hide();
     const sp = this.portSpawn(this.ps.lastPort);
     this.createPlayerShip(sp.x, sp.z, sp.heading);
     this.cam.snapTo(sp.x, sp.z, sp.heading);
@@ -610,7 +650,12 @@ export class Game {
     this.port.portLock = port?.id ?? null;
     for (const b of this.balls) b.dead = true;
     this.mode = 'playing';
-    this.notes.push(`${port?.name ?? 'Liman'} limanında, yarı canla yeniden doğdun`, 'info');
+    this.notes.push(
+      revived
+        ? `Kurtarıldın! Altının ve yükün geri geldi; ${port?.name ?? 'limanda'} tam canla başlıyorsun`
+        : `${port?.name ?? 'Liman'} limanında, yarı canla yeniden doğdun`,
+      revived ? 'good' : 'info',
+    );
     this.save();
   }
 
@@ -648,7 +693,8 @@ export class Game {
       pl.kin.speed *= 0.97;
       pl.kin.x += Math.sin(pl.kin.heading) * pl.kin.speed * dt;
       pl.kin.z += Math.cos(pl.kin.heading) * pl.kin.speed * dt;
-      if (pl.sinkT >= CONFIG.death.sinkDuration + 0.8) {
+      // Kurtarma kartı açıkken oyuncunun seçimi beklenir
+      if (pl.sinkT >= CONFIG.death.sinkDuration + 0.8 && !this.deathCard.open) {
         this.respawn();
         return;
       }
@@ -724,6 +770,14 @@ export class Game {
     ];
   }
 
+  /** Geminin oyuncuya tavrı (etiket rengi). */
+  stanceOf(e: Enemy): 'hostile' | 'neutral' | 'friend' {
+    if (e.ai === 'attack' || e.behavior === 'aggressive' || e.behavior === 'hunt' || e.behavior === 'boss') return 'hostile';
+    const r = e.owner ? (this.ps.rel[e.owner] ?? 0) : 0;
+    if (r <= HOSTILE_AT) return 'hostile';
+    return r >= 15 ? 'friend' : 'neutral';
+  }
+
   /**
    * Savaş kadrajı: borda menzilindeki düşmanlar ekranın yanlarında kalıyor. Yakında
    * aktif bir düşman varsa kamera, onu ekranda tutacak kadar geri çekilir.
@@ -731,7 +785,7 @@ export class Game {
   battleFraming(): number {
     if (this.mode !== 'playing') return 0;
     const k = this.player.kin;
-    const yaw = this.cam.yaw;
+    const yaw = this.cam.viewYaw;
     const sy = Math.sin(yaw);
     const cy = Math.cos(yaw);
     let need = 0;
@@ -785,13 +839,30 @@ export class Game {
     this.guide.starboard.material.opacity = pl.reload.starboard <= 0 ? 0.075 : 0.02;
 
     // Kamera: menüde başlangıç adasının çevresinde döner; oyunda gemiyi kıç tarafından izler
+    const portIsl = this.mode === 'port' ? this.port.current : null;
     if (this.mode === 'menu') {
       const isl = ISLAND_BY_ID[STARTING_ISLAND];
       this.cam.update(isl.x, isl.z + 20, this.waveTime * 0.05, frameDt, { dist: 380, ahead: 0 });
+    } else if (portIsl) {
+      // Limanda: kamera şehrin üstünde, denizden bakıp yavaşça döner; şehir panelin solunda kalır
+      const c = this.towns.center(portIsl);
+      const size = townSize(portIsl);
+      const D = size === 'city' ? 430 : size === 'large' ? 350 : size === 'town' ? 260 : 200;
+      const fromSea = Math.atan2(c.x - portIsl.x, c.z - portIsl.z);
+      const t = (performance.now() - this.port.enteredAt) / 1000;
+      this.cam.update(c.x, c.z, fromSea + Math.sin(t * 0.08) * 0.6, frameDt, { dist: D, ahead: 0, pitch: 0.5 });
     } else {
       this.cam.update(pl.view.root.position.x, pl.view.root.position.z, pl.view.root.rotation.y, frameDt, {
         minDist: this.battleFraming(),
       });
+    }
+    const shift = portIsl && window.innerWidth > window.innerHeight ? 0.22 : 0;
+    if (shift !== this.viewShift) {
+      this.viewShift = shift;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (shift) this.cam.camera.setViewOffset(w, h, w * shift, 0, w, h);
+      else this.cam.camera.clearViewOffset();
     }
     this.ocean.update(this.waveTime, this.cam.camera.position.x, this.cam.camera.position.z);
     this.sun.follow(this.cam.focus.x, this.cam.focus.z);
@@ -811,7 +882,7 @@ export class Game {
         sail: pl.kin.sail,
         day: dayOf(this.timeSec),
         windDir: this.wind.dir,
-        heading: this.cam.yaw,
+        heading: this.cam.viewYaw,
         windMult: windMultiplier(pl.kin.heading, this.wind.dir),
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
@@ -829,15 +900,16 @@ export class Game {
         action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
         ammo: AMMO[this.ps.ammo].short,
       });
-      if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.yaw } });
+      if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.viewYaw } });
 
       // Hasar almış veya teslim olmuş düşmanların can çubukları
       const entries: BarEntry[] = [];
       for (const e of this.enemies) {
         if (e.sinking || !e.view.root.visible) continue;
         const damaged = e.hp < e.maxHp - 0.01;
-        if (!damaged && e.ai !== 'surrendered') continue;
-        if (dist(fx, fz, e.kin.x, e.kin.z) > BAR_DIST) continue;
+        const d = dist(fx, fz, e.kin.x, e.kin.z);
+        // Yakındaki her gemi bayrağı ve tarafıyla etiketlenir; can çubuğu yalnızca hasarlıysa
+        if (d > (damaged || e.ai === 'surrendered' ? BAR_DIST : LABEL_DIST)) continue;
         const p = e.view.root.position;
         entries.push({
           id: e.id,
@@ -849,6 +921,10 @@ export class Game {
           maxHp: e.maxHp,
           surrendered: e.ai === 'surrendered',
           faction: e.faction,
+          tag: e.owner ? `${ownerAdj(e.owner)} · ${CATEGORY_NAMES[e.category ?? 'merchant']}` : undefined,
+          flagUrl: e.owner ? flagDataUrl(e.owner) : undefined,
+          stance: this.stanceOf(e),
+          showBar: damaged || e.ai === 'surrendered',
         });
       }
       this.coast.barEntries(fx, fz, BAR_DIST, entries);

@@ -55,14 +55,26 @@ const SIZE = 3300;
 const SEGMENTS = MOBILE ? 150 : 260;
 const CELL = SIZE / SEGMENTS;
 
+/** Güneşe doğru yön (lighting.ts güneş konumu ile aynı). */
+const SUN_DIR = new THREE.Vector3(-230, 300, 70).normalize();
+
+/**
+ * Deniz: dalga yüksekliği ve eğimi köşe gölgelendiricide, ışık piksel başına ama ucuz
+ * (ışık döngüsü ve gölge yok): yumuşak dalgalar + küçük kırışıklıklar, gökyüzü yansıması
+ * (Fresnel), güneş parıltısı, dalga tepesi köpüğü ve kıyı köpüğü. Telefonda Phong'a göre
+ * belirgin şekilde hızlı (Mali-G57: 39 → ~55 kare/sn).
+ */
 export class Ocean {
   readonly mesh: THREE.Mesh;
   private readonly uniforms = {
     uTime: { value: 0 },
     uLand: { value: null as THREE.DataTexture | null },
     uLandXf: { value: new THREE.Vector4(HALF_W, HALF_H, WORLD_W, WORLD_H) },
-    uDeep: { value: new THREE.Color(0x0f5c9a) },
-    uShallow: { value: new THREE.Color(0x3fd6c6) },
+    uDeep: { value: new THREE.Color(0x0b4f8c) },
+    uShallow: { value: new THREE.Color(0x35d0c2) },
+    uSky: { value: new THREE.Color(0xbfe3f7) },
+    uSunDir: { value: SUN_DIR },
+    uSunCol: { value: new THREE.Color(0xfff0c8) },
   };
 
   constructor() {
@@ -71,12 +83,7 @@ export class Ocean {
     const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS);
     geo.rotateX(-Math.PI / 2);
 
-    const mat = new THREE.MeshPhongMaterial({
-      color: 0xffffff,
-      flatShading: true,
-      shininess: 70,
-      specular: new THREE.Color(0x4a6a80),
-    });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -86,7 +93,16 @@ export class Ocean {
 uniform float uTime;
 varying vec2 vWorldXZ;
 varying float vWaveH;
-${WAVE_GLSL}`,
+varying vec2 vSlope;
+${WAVE_GLSL}
+vec2 waveSlope(vec2 p) {
+  vec2 s = vec2(0.0);
+${WAVES.map((w) => {
+  const k = TAU / w.len;
+  return `  s += ${f(w.amp * k)} * cos(${f(k)} * (${f(w.dx)} * p.x + ${f(w.dz)} * p.y) + ${f(w.speed)} * uTime) * vec2(${f(w.dx)}, ${f(w.dz)});`;
+}).join('\n')}
+  return s;
+}`,
         )
         .replace(
           '#include <begin_vertex>',
@@ -94,6 +110,7 @@ ${WAVE_GLSL}`,
 vec4 oceanWorld = modelMatrix * vec4(position, 1.0);
 vWorldXZ = oceanWorld.xz;
 vWaveH = waveH(oceanWorld.xz);
+vSlope = waveSlope(oceanWorld.xz);
 transformed.y += vWaveH;`,
         );
       shader.fragmentShader = shader.fragmentShader
@@ -106,33 +123,53 @@ uniform vec4 uLandXf;
 ${COAST_GLSL}
 uniform vec3 uDeep;
 uniform vec3 uShallow;
+uniform vec3 uSky;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
 varying vec2 vWorldXZ;
-varying float vWaveH;`,
+varying float vWaveH;
+varying vec2 vSlope;`,
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-vec2 landUv = (vWorldXZ + uLandXf.xy) / uLandXf.zw;
+vec2 p = vWorldXZ;
+// Küçük kırışıklıklar: yalnızca ışığı etkiler (geometri değil), iki ucuz dalga; uzakta söner (desen oluşmasın)
+float near = 1.0 - smoothstep(220.0, 700.0, distance(cameraPosition.xz, p));
+float r1 = near * 0.08 * cos(0.21 * (0.93 * p.x - 0.37 * p.y) + 2.6 * uTime);
+float r2 = near * 0.06 * cos(0.29 * (-0.42 * p.x + 0.91 * p.y) + 3.1 * uTime);
+vec2 slope = vSlope + r1 * vec2(0.93, -0.37) + r2 * vec2(-0.42, 0.91);
+vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+vec3 V = normalize(cameraPosition - vec3(p.x, vWaveH, p.y));
+
+vec2 landUv = (p + uLandXf.xy) / uLandXf.zw;
 // Kara alanı: kıyıya uzaklık (denizde pozitif)
-float shore = -(texture2D(uLand, landUv).r * 510.0 - 400.0 + coastDetail(vWorldXZ));
+float shore = -(texture2D(uLand, landUv).r * 510.0 - 400.0 + coastDetail(p));
 // Derinliğe göre renk: kıyıda turkuaz sığlık, açıkta koyu mavi
-float shallow = 1.0 - smoothstep(-8.0, 100.0, shore);
+float shallow = 1.0 - smoothstep(-8.0, 110.0, shore);
 vec3 waterCol = mix(uDeep, uShallow, shallow * (0.35 + 0.65 * shallow));
-// Dalga tepeleri daha açık
-float crest = smoothstep(0.35, 1.6, vWaveH);
-waterCol = mix(waterCol, waterCol * 1.22 + vec3(0.015, 0.035, 0.05), crest);
-// Kıyıya vuran köpük şeritleri
-// Yalnızca kıyıya yakın tek bir köpük kuşağı; dalga gibi içe-dışa nefes alır
+// Işık: yandan gelen güneş dalgaları belirginleştirir
+float ndl = max(dot(N, uSunDir), 0.0);
+vec3 col = waterCol * (0.55 + 0.6 * ndl);
+// Gökyüzü yansıması (uzağa bakarken açık mavi)
+float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+col = mix(col, uSky, clamp(fres, 0.0, 1.0) * 0.55);
+// Güneş parıltısı
+vec3 R = reflect(-uSunDir, N);
+col += uSunCol * pow(max(dot(R, V), 0.0), 140.0) * 0.45;
+// Dalga tepesinde köpük
+float crest = smoothstep(1.15, 1.9, vWaveH + r1 * 1.5);
+col = mix(col, vec3(0.93, 0.97, 1.0), crest * 0.45);
+// Kıyıya vuran köpük kuşağı; dalga gibi içe-dışa nefes alır
 float edge = shore + 2.0 * sin(uTime * 0.9 + shore * 0.35);
 float foam = smoothstep(-14.0, -2.0, -abs(edge - 8.0)) * (1.0 - smoothstep(10.0, 18.0, shore));
 foam += (1.0 - smoothstep(-6.0, 3.0, shore)) * 0.6;
-waterCol = mix(waterCol, vec3(0.92, 0.98, 1.0), clamp(foam, 0.0, 1.0) * 0.55);
-diffuseColor.rgb = waterCol;`,
+col = mix(col, vec3(0.92, 0.98, 1.0), clamp(foam, 0.0, 1.0) * 0.55);
+diffuseColor.rgb = col;`,
         );
     };
 
     this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
   }
 
