@@ -47,3 +47,24 @@ Doğrulama yoksa oyun yine çalışır, yalnızca üstte ince bir adres çubuğu
 - İçerik derecelendirme anketi: çizgi film tarzı şiddet (gemi savaşı), kumar yok, kullanıcı etkileşimi yok.
 - **Gizlilik politikası:** oyun kişisel veri toplamaz. Kayıt ve isteğe bağlı oynanış kaydı yalnızca cihazdaki `localStorage`'da tutulur. Hazır sayfa: `https://arda-can.github.io/kara-bayrak-3d/gizlilik.html`.
 - Veri güvenliği formu: "Veri toplanmıyor, paylaşılmıyor".
+
+## 5. Altın paketleri (uygulama içi satın alma)
+
+Oyun Google Play Billing'i web tarafından (Digital Goods API) kullanır. `android/twa-manifest.json` içinde `"features": { "playBilling": { "enabled": true } }` açık; paket bu ayarla yeniden üretilmeli (`bubblewrap update` → `bubblewrap build`).
+
+1. Play Console → Ödeme profili oluştur (banka/vergi bilgileri; satış yapmak için zorunlu).
+2. Play Console → Uygulama → Para kazanma → Ürünler → **Uygulama içi ürünler**. Şu kimliklerle 4 ürün aç (kimlik birebir aynı olmalı, fiyatı Console belirler):
+
+   | Ürün kimliği | Altın | Önerilen fiyat |
+   |---|---|---|
+   | `altin_5000` | 5.000 | 29,99 TL |
+   | `altin_10000` | 10.000 | 49,99 TL |
+   | `altin_25000` | 25.000 | 99,99 TL |
+   | `altin_60000` | 60.000 | 199,99 TL |
+
+3. Lisans test hesabına kendi Google hesabını ekle (Ayarlar → Lisans testi), uygulamayı **dahili test** kanalından kur ve bir paket al: test hesabından para çekilmez.
+4. Mutlaka dene: alımdan sonra altın geliyor mu, aynı paket tekrar alınabiliyor mu, ödeme ekranında uygulamayı kapatıp açınca altın geliyor mu.
+
+Bilinen risk: Google'ın belgesi alımın 3 gün içinde sunucudan "onaylanmasını" (acknowledge) anlatıyor; onaylanmayan alım iade edilir. Bizim sunucumuz yok. Oyun her alımı hemen "tüketir" (consume). Play Billing kütüphanesinde tüketmek onay yerine geçer, ama bunu dahili testte **3 gün sonra** Play Console → Siparişler'den alımın iade edilmediğini görerek doğrula. İade ediliyorsa küçük bir sunucu işlevi (ör. Cloudflare Worker + Play Developer API) gerekir.
+
+Web sürümünde (GitHub Pages) "Hazine" sekmesi paketleri gösterir ama satın alma yalnızca Play sürümünde açılır. Akışı denemek için adrese `?magaza=demo` ekle (sahte satın alma, para alınmaz; `?magaza=kapali` ile kapanır).

@@ -18,5 +18,6 @@
   "signingKey": { "path": "./kara-bayrak.keystore", "alias": "karabayrak" },
   "generatorApp": "bubblewrap-cli",
   "fallbackType": "customtabs",
-  "minSdkVersion": 21
+  "minSdkVersion": 21,
+  "features": { "playBilling": { "enabled": true } }
 }

@@ -1554,3 +1554,24 @@ body.in-port .tutorial {
 .ad-demo-tag { font-size: 12px; letter-spacing: 2px; opacity: 0.7; }
 .ad-demo-body { font-size: 18px; max-width: 80vw; }
 .ad-demo-count { font-size: 26px; color: var(--gold); }
+
+/* ------------------------------------------------------------ atölye ve hazine */
+.sec-title { margin: 10px 0 4px; font-size: 17px; }
+.warn-line { color: #8b1e1e; font-size: 13px; margin: 4px 0; }
+.ws-name { white-space: nowrap; }
+.ws-full { color: #8b1e1e; }
+.ws-demand { font-size: 11px; color: #2f5d2a; margin-top: 2px; }
+.ws-others { font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.grid.invest td.actions { white-space: nowrap; text-align: right; }
+.grid.invest td.actions .btn + .btn { margin-left: 4px; }
+.gold-packs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0; }
+.gold-pack { position: relative; border: 2px solid var(--wood); border-radius: 8px; padding: 14px 8px 10px; text-align: center; background: linear-gradient(#f7ecd0, #e9d6a8); display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.gold-pack .gold-amount { font-size: 22px; font-weight: bold; color: #8a5a00; }
+.gold-pack .gold-amount::before { content: '🪙 '; }
+.gold-pack .gold-tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #8b1e1e; color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.gold-pack .btn { width: 100%; }
+@media (max-height: 500px) {
+  .gold-packs { gap: 6px; }
+  .gold-pack { padding: 10px 4px 6px; }
+  .gold-pack .gold-amount { font-size: 17px; }
+}

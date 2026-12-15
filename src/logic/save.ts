@@ -13,6 +13,7 @@ import { startRelations } from './relations';
 import { createNewPlayer, type PlayerState } from './player';
 import { computeStats } from './upgrades';
 import type { WindState } from './wind';
+import { normalizeHoldings } from './workshops';
 
 /** Kayıt formatı değişince artır ve MIGRATIONS'a eski→yeni dönüşümü ekle. */
 export const SAVE_VERSION = 1;
@@ -75,6 +76,7 @@ function normalize(raw: any): SaveData {
     Object.entries(o && typeof o === 'object' ? o : {}).filter(([id, v]) => !!ISLAND_BY_ID[id as IslandId] && typeof v === 'number' && Number.isFinite(v)),
   );
   player.raids = { raided: dayMap(p.raids?.raided), silenced: dayMap(p.raids?.silenced) };
+  player.holdings = normalizeHoldings(p.holdings, (id) => !!ISLAND_BY_ID[id as IslandId]);
   player.group = typeof p.group === 'string' && p.group in GROUPS ? p.group : null;
   if (!ISLAND_BY_ID[player.lastPort]) player.lastPort = def.lastPort;
   const disc: IslandId[] = Array.isArray(p.discovered) ? p.discovered.filter((id: IslandId) => !!ISLAND_BY_ID[id]) : [];
@@ -161,6 +163,19 @@ export function loadGame(storage: StorageLike): SaveData | null {
 
 export function hasSave(storage: StorageLike): boolean {
   return loadGame(storage) !== null;
+}
+
+const PENDING_GOLD_KEY = 'karaBayrak.altinBekleyen';
+
+/** Satın alınıp henüz oyuncuya geçmemiş altın (kayıttan ayrı tutulur, kayıt silinse de kaybolmaz). */
+export function readPendingGold(storage: StorageLike): number {
+  const v = Number(storage.getItem(PENDING_GOLD_KEY) ?? 0);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+export function writePendingGold(storage: StorageLike, gold: number): void {
+  if (gold > 0) storage.setItem(PENDING_GOLD_KEY, String(Math.floor(gold)));
+  else storage.removeItem(PENDING_GOLD_KEY);
 }
 
 export function clearSave(storage: StorageLike): void {

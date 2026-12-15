@@ -34,6 +34,55 @@ function setupCanvas(canvas: HTMLCanvasElement, size: number, h = size): CanvasR
 }
 
 /** Kara alanından bir kez çizilen harita görüntüsü (ızgara çözünürlüğünde). */
+/** Hücre başına sabit gürültü (doku için, 0..1). */
+function cellNoise(i: number): number {
+  let h = (i * 374761393) ^ 0x5bd1e995;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+const lerp3 = (a: readonly number[], b: readonly number[], t: number): [number, number, number] => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+
+/** Kara renkleri (iç kısma doğru): kum, ova yeşili, zeytinlik, kuru bozkır, dağ kahvesi. */
+const LAND_STOPS: readonly [number, readonly number[]][] = [
+  [0, [226, 206, 150]],
+  [20, [164, 180, 108]],
+  [260, [138, 160, 92]],
+  [700, [178, 168, 112]],
+  [1400, [170, 142, 100]],
+  [2400, [150, 124, 92]],
+];
+
+/** Kaba ölçekli değer gürültüsü (0..1): kara renginde orman/kuru alan lekeleri. */
+function patchNoise(x: number, y: number, cell: number): number {
+  const gx = Math.floor(x / cell);
+  const gy = Math.floor(y / cell);
+  const fx = x / cell - gx;
+  const fy = y / cell - gy;
+  const h = (a: number, b: number) => cellNoise(a * 7919 + b * 104729 + 13);
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const top = h(gx, gy) + (h(gx + 1, gy) - h(gx, gy)) * sx;
+  const bot = h(gx, gy + 1) + (h(gx + 1, gy + 1) - h(gx, gy + 1)) * sx;
+  return top + (bot - top) * sy;
+}
+
+function landColor(d: number): [number, number, number] {
+  for (let k = 1; k < LAND_STOPS.length; k++) {
+    if (d <= LAND_STOPS[k][0]) {
+      const [d0, c0] = LAND_STOPS[k - 1];
+      const [d1, c1] = LAND_STOPS[k];
+      return lerp3(c0, c1, (d - d0) / (d1 - d0));
+    }
+  }
+  const last = LAND_STOPS[LAND_STOPS.length - 1][1];
+  return [last[0], last[1], last[2]];
+}
+
 function landImage(kind: 'big' | 'mini'): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = GRID_W;
@@ -42,45 +91,93 @@ function landImage(kind: 'big' | 'mini'): HTMLCanvasElement {
   const img = ctx.createImageData(GRID_W, GRID_H);
   const sdf = rawSdf();
   const px = img.data;
+  const W = GRID_W;
+  const shallow = kind === 'big' ? [104, 178, 186] : [64, 176, 190];
+  const deep = kind === 'big' ? [44, 96, 140] : [16, 70, 118];
   for (let i = 0; i < sdf.length; i++) {
     const d = sdf[i];
-    let r: number;
-    let g: number;
-    let b: number;
-    let a = 255;
-    if (kind === 'big') {
-      if (d > 0) {
-        // Parşömen üstünde kara: kıyı çizgisi koyu, iç kısım açık
-        const edge = d < 20 ? 1 : 0;
-        r = edge ? 110 : 176 - Math.min(36, d / 40);
-        g = edge ? 82 : 156 - Math.min(28, d / 50);
-        b = edge ? 44 : 100 - Math.min(18, d / 60);
-      } else {
-        // Deniz: kıyıya yakın hafif mavi, açıkta saydam (parşömen görünür)
-        const t = Math.max(0, 1 + d / 120);
-        r = 120;
-        g = 165;
-        b = 185;
-        a = Math.round(45 + 55 * t);
-      }
-    } else if (d > 0) {
-      const edge = d < 14;
-      r = edge ? 240 : 190;
-      g = edge ? 217 : 178;
-      b = edge ? 160 : 120;
+    const n = cellNoise(i) - 0.5;
+    let col: [number, number, number];
+    if (d > 0) {
+      const x = i % W;
+      const y = (i - x) / W;
+      // Renk: içeriye doğru yeşilden toprağa; büyük lekelerle orman (koyu yeşil) ve kurak (açık) alanlar
+      const p1 = patchNoise(x, y, 40);
+      const p2 = patchNoise(x, y, 17);
+      col = landColor(d * (0.75 + p1 * 0.6));
+      const forest = Math.max(0, p2 - 0.6) * 2 * (d > 30 ? 1 : 0);
+      col = lerp3(col, [92, 124, 68], Math.min(0.5, forest));
+      // Kuzey Afrika içleri çöl
+      const lat = GEO.lat1 - (y / GRID_H) * (GEO.lat1 - GEO.lat0);
+      const desert = Math.min(1, Math.max(0, (34.2 - lat) / 1.6)) * Math.min(1, d / 120);
+      if (desert > 0) col = lerp3(col, [222, 196, 142], desert * 0.85);
+      // Hafif kabartma: kıyıdan içeri yükselen arazi gölgelenir (sert sırt çizgisi olmasın)
+      const l = sdf[x > 0 ? i - 1 : i];
+      const r = sdf[x < W - 1 ? i + 1 : i];
+      const u = sdf[i >= W ? i - W : i];
+      const dn = sdf[i + W < sdf.length ? i + W : i];
+      const shade = Math.max(-0.07, Math.min(0.07, ((r - l) * -0.5 + (dn - u) * 0.7) / 140)) * Math.min(1, d / 200);
+      const k = 1 + shade + n * 0.06 + (p2 - 0.5) * 0.08;
+      col = [col[0] * k, col[1] * k, col[2] * k];
+      if (kind === 'big' && d < 10) col = [96, 70, 40]; // mürekkep kıyı çizgisi
     } else {
-      const t = Math.max(0, 1 + d / 90);
-      r = 18 + 50 * t;
-      g = 82 + 110 * t;
-      b = 127 + 70 * t;
+      const t = Math.min(1, -d / 420);
+      col = lerp3(shallow, deep, Math.sqrt(t));
+      // Portolan haritalarındaki gibi kıyıya paralel ince çizgiler
+      if (kind === 'big' && ((d < -16 && d > -22) || (d < -40 && d > -44))) col = lerp3(col, [236, 230, 205], 0.45);
+      const k = 1 + n * 0.04;
+      col = [col[0] * k, col[1] * k, col[2] * k];
     }
-    px[i * 4] = r;
-    px[i * 4 + 1] = g;
-    px[i * 4 + 2] = b;
-    px[i * 4 + 3] = a;
+    px[i * 4] = col[0];
+    px[i * 4 + 1] = col[1];
+    px[i * 4 + 2] = col[2];
+    px[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
   return c;
+}
+
+/** Pusula gülü (büyük harita süsü). */
+function compassRose(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = 0.85;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const len = k % 4 === 0 ? r : k % 2 === 0 ? r * 0.62 : r * 0.4;
+    const w = k % 4 === 0 ? r * 0.16 : r * 0.1;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, -len);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = k === 0 ? '#8b1e1e' : '#3b2a12';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -len);
+    ctx.lineTo(-w, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = k === 0 ? '#c0392b' : '#efe3c2';
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.12, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(59, 42, 18, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#3b2a12';
+  ctx.font = `bold ${Math.round(r * 0.32)}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('K', 0, -r - 4);
+  ctx.restore();
 }
 
 let bigLand: HTMLCanvasElement | null = null;
@@ -121,6 +218,7 @@ function drawMap(ctx: CanvasRenderingContext2D, size: number, d: MapData, big: b
   ctx.strokeStyle = 'rgba(90, 60, 20, 0.6)';
   ctx.lineWidth = 3;
   ctx.strokeRect(2, 2, size - 4, height - 4);
+  if (big) compassRose(ctx, size * 0.055, height * 0.2, Math.max(18, size * 0.035));
 
   ctx.textAlign = 'center';
   for (const isl of d.islands) {

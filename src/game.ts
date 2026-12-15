@@ -12,9 +12,10 @@ import { advanceMarket, cargoUsed, createMarket, type MarketState } from './logi
 import { dist, lerp, moveToward } from './logic/mathx';
 import { createNewPlayer, type PlayerState } from './logic/player';
 import { mulberry32 } from './logic/rng';
-import { applyDeathPenalty, dayOf, inPortZone } from './logic/rules';
+import { applyDeathPenalty, dayOf, inPortZone, payWages } from './logic/rules';
+import { accrue, holdingsSummary, producing } from './logic/workshops';
 import { applyWorldBounds, stepKinematics } from './logic/sailing';
-import { clearSave, loadGame, saveGame, type StorageLike } from './logic/save';
+import { clearSave, loadGame, readPendingGold, saveGame, writePendingGold, type StorageLike } from './logic/save';
 import { computeStats, type ShipStats } from './logic/upgrades';
 import { HOSTILE_AT, applyDeed, driftRelations, navyHunts, type Deed } from './logic/relations';
 import { flagDataUrl } from './render/flags';
@@ -33,6 +34,7 @@ import { TUTORIAL_STEPS, TutorialState, isTutorialDone, setTutorialDone } from '
 import { TutorialPanel } from './ui/tutorialPanel';
 import { DeathCard } from './ui/deathCard';
 import { ads } from './platform/ads';
+import { initStore, store } from './platform/store';
 import { TouchControls, enterImmersive } from './ui/touch';
 import { device } from './ui/device';
 import { Hud, Notifications } from './ui/hud';
@@ -136,6 +138,10 @@ export class Game {
   balls: Cannonball[] = [];
   crates: Crate[] = [];
   god = false;
+  /** Yeniden doğuştan sonra bu ana kadar oyuncu hasar almaz, kaleler ateş etmez. */
+  graceUntil = 0;
+  /** Tayfa ücretinin en son ödendiği gün (seyir kumanyası ayrıca ödenir). */
+  wageDay = 1;
 
   guide!: BroadsideGuide;
   lastDay = 1;
@@ -187,6 +193,7 @@ export class Game {
     document.body.classList.toggle('is-touch', device.touch);
     this.notes = new Notifications(ui);
     this.deathCard = new DeathCard(ui);
+    initStore((gold) => this.grantGold(gold));
     this.bigMap = new BigMap(ui);
     this.bigMap.onClose = () => {
       if (this.mode !== 'map') return;
@@ -215,6 +222,7 @@ export class Game {
       notify: (t, k) => this.notes.push(t, k),
       sold: (gold, units) => this.telemetry.sale(gold, units),
       spent: (kind, gold) => this.telemetry.spend(kind, gold),
+      buyGold: (id) => store().buy(id),
       shipChanged: () => {
         const k = this.player.kin;
         this.createPlayerShip(k.x, k.z, k.heading);
@@ -353,6 +361,7 @@ export class Game {
   }
 
   enterPlay(): void {
+    queueMicrotask(() => this.applyPendingGold());
     this.tutorial = null;
     this.tutorialPanel.hide();
     this.shotsFired = 0;
@@ -426,6 +435,7 @@ export class Game {
     this.wind = wind;
     this.timeSec = timeSec;
     this.lastDay = dayOf(timeSec);
+    this.wageDay = this.lastDay;
     this.god = false;
     this.borderDepth = 0;
     this.spawner.timer = 0;
@@ -615,11 +625,72 @@ export class Game {
     // Ceza hemen uygulanır ve kaydedilir; sayfayı yenilemek cezadan kurtarmaz
     const lostCargo = { ...this.ps.cargo };
     const pen = applyDeathPenalty(this.ps);
+    // Batan gemiyi kaleler unutur; son liman düşmansa en yakın güvenli limanda doğulur (ölüm döngüsü olmasın)
+    this.coast.forgive();
+    const from = this.ps.lastPort;
+    this.ps.lastPort = this.safePort(pl.kin.x, pl.kin.z);
+    if (this.ps.lastPort !== from) this.notes.push(`${ISLAND_BY_ID[from]?.name ?? 'Son liman'} sana düşman: ${ISLAND_BY_ID[this.ps.lastPort].name} limanında doğacaksın`, 'info');
     this.save(this.portSpawn(this.ps.lastPort));
     if (this.telemetry.enabled) this.telemetry.died(pen.goldLost, pen.cargoLost);
     this.notes.push('Gemin batıyor!', 'bad');
     this.notes.push(`Yükün tamamı (${pen.cargoLost} mal) ve ${fmt(pen.goldLost)} altın kayboldu`, 'bad');
     if (ads().ready()) this.offerRevive(pen.goldLost, pen.cargoLost, lostCargo);
+  }
+
+  /** Satın alınan altın önce kalıcı "bekleyen" kutusuna yazılır, oyun açıksa hemen oyuncuya geçer. */
+  private grantGold(gold: number): void {
+    writePendingGold(this.storage, readPendingGold(this.storage) + gold);
+    this.applyPendingGold();
+  }
+
+  applyPendingGold(): void {
+    if (this.mode === 'menu') return;
+    const n = readPendingGold(this.storage);
+    if (n <= 0) return;
+    this.ps.gold += n;
+    writePendingGold(this.storage, 0);
+    this.save();
+    this.notes.push(`Hazineye ${fmt(n)} altın eklendi`, 'good');
+  }
+
+  /** Gün dönümü: tayfa ücreti ve atölye üretimi. */
+  private newDay(day: number): void {
+    const ps = this.ps;
+    if (day > this.wageDay) {
+      const days = Math.min(3, day - this.wageDay);
+      this.wageDay = day;
+      const w = payWages(ps, days);
+      if (w.deserted > 0) {
+        this.player.crew = ps.crew;
+        this.notes.push(`Ücret ödenemedi: ${w.deserted} adam gemiyi terk etti`, 'bad');
+      } else if (w.paid > 0) this.notes.push(`Tayfa ücreti: -${fmt(w.paid)} altın`, 'info');
+    }
+    const made = accrue(ps, day, (id) => {
+      const isl = ISLAND_BY_ID[id];
+      return !!isl && producing(isl, ps);
+    });
+    if (made > 0 && day % 2 === 0) {
+      const s = holdingsSummary(ps);
+      if (s.ready > 0) this.notes.push(`Atölyelerinde ${s.ready} mal birikti`, 'good');
+    }
+  }
+
+  /** Doğulacak liman: son liman güvenliyse o, değilse ölüm yerine en yakın güvenli liman. */
+  safePort(x: number, z: number): IslandId {
+    const ok = (isl: IslandDef) => !isl.hidden && isl.services.repair && !this.coast.hostilePort(isl);
+    const last = this.islands.find((i) => i.id === this.ps.lastPort);
+    if (last && ok(last)) return last.id;
+    let best: IslandDef | null = null;
+    let bd = Infinity;
+    for (const isl of this.islands) {
+      if (!ok(isl)) continue;
+      const d = dist(isl.x, isl.z, x, z);
+      if (d < bd) {
+        bd = d;
+        best = isl;
+      }
+    }
+    return best?.id ?? STARTING_ISLAND;
   }
 
   /** Ödüllü reklam: izlenirse altın ve yük geri gelir, gemi tam canla limanda başlar. */
@@ -650,10 +721,11 @@ export class Game {
     this.port.portLock = port?.id ?? null;
     for (const b of this.balls) b.dead = true;
     this.mode = 'playing';
+    this.graceUntil = this.timeSec + CONFIG.death.graceSec;
     this.notes.push(
       revived
         ? `Kurtarıldın! Altının ve yükün geri geldi; ${port?.name ?? 'limanda'} tam canla başlıyorsun`
-        : `${port?.name ?? 'Liman'} limanında, yarı canla yeniden doğdun`,
+        : `${port?.name ?? 'Liman'} limanında, yarı canla yeniden doğdun (${CONFIG.death.graceSec} sn korumalısın)`,
       revived ? 'good' : 'info',
     );
     this.save();
@@ -673,6 +745,7 @@ export class Game {
       advanceMarket(this.market, day);
       driftRelations(this.ps.rel, this.ps.group);
       this.notes.push(`Gün ${day} başladı: pazar fiyatları değişti`, 'info');
+      this.newDay(day);
     }
     updateWind(this.wind, dt, this.rng);
 

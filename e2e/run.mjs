@@ -106,7 +106,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await sleep(500);
   check('menü açıkken zaman akmaz', (await ev(page, () => window.game.timeSec)) === t1);
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
-  check('sekmeler: Pazar, Tersane, Gemiler, Meyhane, Onarım', tabs === 'Pazar,Tersane,Gemiler,Meyhane,Onarım', tabs);
+  check('sekmeler: Pazar, Tersane, Gemiler, Meyhane, Onarım, Atölye, Hazine', tabs === 'Pazar,Tersane,Gemiler,Meyhane,Onarım,Atölye,Hazine', tabs);
   check('oyuncu metninde "Faz"/"ilerideki sürüm" yok', await ev(page, () => !/Faz \d|ilerideki sürüm/.test(document.querySelector('.port-panel').textContent)));
 
   await clickText(page, '.port-body .btn', 'Al 5');
@@ -470,6 +470,7 @@ scenario('ölüm geçişleri: tek ceza, ölüm anında liman açılmaz, batışt
     const g = window.game;
     const isl = g.islands.find((i) => i.id === 'cezayir');
     g.portLock = null;
+    g.graceUntil = 0; // yeniden doğuş korumasını kaldır
     g.player.teleport(isl.x + 18, isl.z + isl.radius + 40, 0);
     g.player.kin.speed = 0;
     g.player.hp = 1;

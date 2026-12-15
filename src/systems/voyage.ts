@@ -4,6 +4,7 @@ import { ENEMIES } from '../data/enemies';
 import { lerp } from '../logic/mathx';
 import { randRange } from '../logic/rng';
 import { portClosed } from '../logic/relations';
+import { dayOf } from '../logic/rules';
 import { EVENT_TEXT, MIN_VOYAGE_DIST, interrupts, planVoyage, stormDamage, type VoyagePlan } from '../logic/voyage';
 import { nearestSea } from '../world/land';
 import { el, fmt } from '../ui/dom';
@@ -162,6 +163,7 @@ export class VoyageSystem {
     this.active = null;
     this.root.hidden = true;
     g.arriveAt(x, z, heading);
+    g.wageDay = dayOf(g.timeSec); // yolculuk ücreti kumanyaya dahildi
     g.mode = 'playing';
   }
 

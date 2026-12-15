@@ -89,11 +89,13 @@ export function townSize(def: IslandDef): TownSize {
 }
 
 const SIZES: Record<TownSize, { houses: number; r: number; gap: number; s: number }> = {
-  city: { houses: 260, r: 230, gap: 9, s: 1.25 },
-  large: { houses: 140, r: 170, gap: 9.5, s: 1.05 },
-  town: { houses: 60, r: 115, gap: 10, s: 1 },
-  village: { houses: 20, r: 70, gap: 10.5, s: 0.9 },
+  city: { houses: 260, r: 280, gap: 12, s: 1.25 },
+  large: { houses: 140, r: 205, gap: 12.5, s: 1.05 },
+  town: { houses: 60, r: 140, gap: 13, s: 1 },
+  village: { houses: 20, r: 85, gap: 13.5, s: 0.9 },
 };
+/** Ev ölçeği: gemiler büyük (40+ birim), evler yanında oyuncak gibi durmasın. */
+const HOUSE_SCALE = 1.35;
 
 /** Liman sahibinin bayrağı (korsan limanlarında kara bayrak). */
 function flagOwner(def: IslandDef): OwnerId | 'player' | 'none' {
@@ -223,7 +225,7 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
     const [lx, lz] = L(s2.x, s2.z);
     const yaw = rng() * Math.PI * 2;
     // Büyük şehirlerde merkeze yakın evler daha yüksek (2-3 kat)
-    const tall = size === 'city' && Math.hypot(s2.x - cx, s2.z - cz) < S.r * 0.45 ? 1.35 : 1;
+    const tall = (size === 'city' && Math.hypot(s2.x - cx, s2.z - cz) < S.r * 0.45 ? 1.35 : 1) * HOUSE_SCALE;
     if (def.style === 'maghreb' || (def.style === 'ottoman' && rng() < 0.35) || (def.style === 'greek' && rng() < 0.6)) M.flatHouse(b, rng, lx, s2.h, lz, yaw, pick(rng, walls), tall);
     else M.roofHouse(b, rng, lx, s2.h, lz, yaw, pick(rng, walls), pick(rng, roofs), tall);
   }
@@ -231,7 +233,7 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
   // --- Ağaçlar (bahçeler)
   const trees = yield* spots(cx, cz, rng, size === 'city' ? 40 : size === 'large' ? 26 : 14, S.r * 1.1, { gap: 7, avoid, minCoast: 8, slope: 9, maxH: 90 });
   for (const t of trees) {
-    if (houses.some((h2) => Math.hypot(h2.x - t.x, h2.z - t.z) < 7)) continue;
+    if (houses.some((h2) => Math.hypot(h2.x - t.x, h2.z - t.z) < 10)) continue;
     const [lx, lz] = L(t.x, t.z);
     if (def.style === 'maghreb') M.datePalm(b, rng, lx, t.h, lz);
     else if (def.style === 'ottoman' || def.style === 'italian') (rng() < 0.6 ? M.cypress : M.umbrellaPine)(b, rng, lx, t.h, lz);
@@ -308,8 +310,11 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
       M.quay(b, qx0, qz0, qx1, qz1, 8);
     }
     const mole = shoreFrom(120);
-    if (mole) {
-      const out = 70;
+    const out = 70;
+    // Dar boğazda (Gelibolu gibi) dalgakıran karşı kıyıya uzanmasın: ucu ve ötesi açık deniz olmalı
+    const openSea = (m: { x: number; z: number }) =>
+      coastDist(m.x - (dx / len) * out, m.z - (dz / len) * out) < -45 && coastDist(m.x - (dx / len) * out * 2.2, m.z - (dz / len) * out * 2.2) < -45;
+    if (mole && openSea(mole)) {
       const ex = mole.x - (dx / len) * out;
       const ez = mole.z - (dz / len) * out;
       const [mx0, mz0] = L(mole.x, mole.z);
@@ -338,7 +343,7 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
   if (def.services.market && size !== 'village') {
     const stalls = yield* spots(cx, cz, rng, size === 'city' ? 14 : 8, S.r * 0.5, { gap: 6, avoid, minCoast: 18 });
     for (const st of stalls) {
-      if (houses.some((h2) => Math.hypot(h2.x - st.x, h2.z - st.z) < 6)) continue;
+      if (houses.some((h2) => Math.hypot(h2.x - st.x, h2.z - st.z) < 9)) continue;
       const [lx, lz] = L(st.x, st.z);
       M.awning(b, rng, lx, st.h, lz, rng() * Math.PI);
     }

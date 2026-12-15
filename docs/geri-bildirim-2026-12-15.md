@@ -47,3 +47,16 @@ Yeni sürüm (büyük şehirler + yeni deniz):
 - Işınlanınca (yeni oyun / ölüm / seyir sonu) çevre baştan kuruluyor: telefonda 0,6–0,8 sn. Bu sürenin çoğu kara parçaları (masaüstü 4× yavaşlatılmış: kara 0,7–1,3 sn, şehir 0,1–0,15 sn, gemiler 0,3 sn).
 - Seyir sırasında şehir yaklaşınca yaşanan tek karelik donma kaldırıldı: şehir artık kare başına 3 ms'lik parçalar hâlinde kuruluyor.
 - Reklamla kurtarma telefonda denendi: 700 → 1000 altın ve 5 mal geri geldi, tam canla başladı.
+
+## İkinci tur istekleri (aynı gün, telefonda oynarken)
+
+| # | İstek | Durum |
+|---|---|---|
+| 13 | Gelibolu'dan İstanbul'a geçilemiyor | Düzeltildi: Çanakkale ve İstanbul boğazları açıldı, Gelibolu limanı boğaza taşındı, tüm limanların denizden bağlı olduğu test ediliyor |
+| 14 | Gelibolu Kalesi'ne ateş edince sürekli orada ölüp mal kaybetme | Düzeltildi: kale batınca sakinleşir, düşman limanda doğulmaz, 8 sn koruma; dost kaleye ilk isabet yalnızca uyarı |
+| 15 | Harita güzel, dokuları daha canlı olsun | Yapıldı: renkli kara (kum, ova, orman lekeleri, çöl, kabartma), derinliğe göre deniz, portolan kıyı çizgileri, pusula gülü |
+| 16 | Şehirlerde parayla bir şeyler kurmak (dokuma tezgâhı → ipek), denizci yetiştirme | Yapıldı: liman menüsünde "Atölye" sekmesi (23 tür atölye + denizci okulu) |
+| 17 | Evler biraz daha büyük | Yapıldı: %35 büyük, şehir alanı genişledi |
+| 18 | Altın satın alma bölümü (5.000 / 10.000 altın…) | Yapıldı: "Hazine" sekmesi; gerçek ödeme Google Play sürümünde (Play Console'da ürün açılmalı) |
+| 19 | Ekonomiyi zorlaştır, gemi fiyatları artsın mı, analiz raporu | Rapor: [ekonomi-analizi-2026-12-15.md](ekonomi-analizi-2026-12-15.md). Fiyatlar aynı kaldı; günlük tayfa ücreti eklendi |
+| 20 | Botla oyna, saçma şeyleri bul ve düzelt | Rapor aynı dosyada (bölüm 4–5) |

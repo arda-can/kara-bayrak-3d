@@ -264,7 +264,7 @@ export class CombatSystem {
           break;
         }
       } else if (alive && g.mode === 'playing' && pointHitsShip(b.x, b.y, b.z, pl.box)) {
-        if (!g.god) {
+        if (!g.god && g.timeSec >= g.graceUntil) {
           const hull = b.damage * AMMO[b.ammo].hull;
           pl.hp = applyDamage(pl.hp, hull);
           g.ps.hp = pl.hp;

@@ -70,3 +70,33 @@ describe('Akdeniz kara alanı', () => {
     expect(coastDist(0, HALF_H + 500)).toBeLessThan(0);
   });
 });
+
+describe('deniz yolları', () => {
+  it('bütün limanlar denizden birbirine bağlı (dar boğazlar açık: Çanakkale, İstanbul)', async () => {
+    const { ISLANDS } = await import('../data/islands');
+    const { GEO, GRID_W, GRID_H } = await import('./geo');
+    const N = GRID_W * GRID_H;
+    const seen = new Uint8Array(N);
+    const cellOf = (x: number, z: number) => Math.floor((z + HALF_H) / GEO.cell) * GRID_W + Math.floor((x + HALF_W) / GEO.cell);
+    const open = (i: number) => coastDist((i % GRID_W + 0.5) * GEO.cell - HALF_W, (Math.floor(i / GRID_W) + 0.5) * GEO.cell - HALF_H) < -8;
+    const start = cellOf(ISLANDS[0].x, ISLANDS[0].z);
+    const q = new Int32Array(N);
+    let h = 0;
+    let t = 0;
+    q[t++] = start;
+    seen[start] = 1;
+    while (h < t) {
+      const i = q[h++];
+      const x = i % GRID_W;
+      const ns = [x > 0 ? i - 1 : -1, x < GRID_W - 1 ? i + 1 : -1, i - GRID_W, i + GRID_W];
+      for (const j of ns) {
+        if (j < 0 || j >= N || seen[j]) continue;
+        seen[j] = 1;
+        if (open(j)) q[t++] = j;
+        else seen[j] = 2;
+      }
+    }
+    const cut = ISLANDS.filter((isl) => seen[cellOf(isl.x, isl.z)] !== 1).map((isl) => isl.id);
+    expect(cut).toEqual([]);
+  }, 20000);
+});

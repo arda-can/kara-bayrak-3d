@@ -5,7 +5,7 @@
  * Three.js'ten bağımsızdır (testlerde ve simülatörde kullanılır).
  */
 import MASK from '../data/med/landmask.json';
-import { GEO, GRID_H, GRID_W, HALF_H, HALF_W } from './geo';
+import { GEO, GRID_H, GRID_W, HALF_H, HALF_W, latToZ, lonToX, xToGx, zToGz } from './geo';
 
 const CELL = GEO.cell;
 const INF = 1e20;
@@ -83,10 +83,54 @@ function edt2d(m: Uint8Array, target: number): Float32Array {
   return g;
 }
 
+/**
+ * 2 km'lik ızgarada kaybolan dar boğazlar elle açılır (boylam, enlem çizgisi + yarıçap, hücre).
+ * Oyun ölçeği sıkıştırılmış olduğundan (gemiler km boyunda) kanallar gemilerin geçebileceği
+ * kadar geniş tutulur.
+ */
+export const STRAITS: { name: string; r: number; path: [number, number][] }[] = [
+  {
+    name: 'Çanakkale Boğazı',
+    r: 3.2,
+    path: [[26.12, 39.99], [26.22, 40.05], [26.33, 40.10], [26.40, 40.15], [26.46, 40.21], [26.55, 40.28], [26.63, 40.33], [26.71, 40.38], [26.80, 40.42], [26.90, 40.46]],
+  },
+  {
+    name: 'İstanbul Boğazı',
+    r: 2.0,
+    path: [[28.96, 40.98], [29.01, 41.03], [29.04, 41.08], [29.06, 41.13], [29.08, 41.18], [29.12, 41.23], [29.16, 41.28]],
+  },
+];
+
+function carveStraits(m: Uint8Array): void {
+  for (const st of STRAITS) {
+    for (let i = 0; i + 1 < st.path.length; i++) {
+      const ax = xToGx(lonToX(st.path[i][0]));
+      const az = zToGz(latToZ(st.path[i][1]));
+      const bx = xToGx(lonToX(st.path[i + 1][0]));
+      const bz = zToGz(latToZ(st.path[i + 1][1]));
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) * 4);
+      for (let k = 0; k <= n; k++) {
+        const cx = ax + ((bx - ax) * k) / n;
+        const cz = az + ((bz - az) * k) / n;
+        const R = Math.ceil(st.r);
+        for (let dz = -R; dz <= R; dz++) {
+          for (let dx = -R; dx <= R; dx++) {
+            const gx = Math.floor(cx) + dx;
+            const gz = Math.floor(cz) + dz;
+            if (gx < 0 || gz < 0 || gx >= GRID_W || gz >= GRID_H) continue;
+            if (Math.hypot(gx + 0.5 - cx, gz + 0.5 - cz) <= st.r) m[gz * GRID_W + gx] = 0;
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Alanı bir kez hazırlar (~0,2 sn). İlk sorguda kendiliğinden çağrılır. */
 export function initLand(): void {
   if (sdf) return;
   mask = decodeMask();
+  carveStraits(mask);
   const toLand = edt2d(mask, 1);
   const toSea = edt2d(mask, 0);
   sdf = new Float32Array(mask.length);

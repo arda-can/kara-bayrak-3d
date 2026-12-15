@@ -1,4 +1,5 @@
 import type { EnemyBehavior } from '../data/enemies';
+import { CONFIG } from '../data/config';
 import { shouldSurrender } from '../logic/rules';
 
 /**
@@ -45,7 +46,10 @@ function noticesPlayer(i: FsmInput): boolean {
 export function nextState(i: FsmInput): AiState {
   if (i.hp <= 0 || i.state === 'sinking') return 'sinking';
   if (i.state === 'released' || i.state === 'surrendered') return i.state;
-  if (shouldSurrender(i.hp, i.maxHp, i.crew, i.maxCrew)) return 'surrendered';
+  const merchant = i.behavior === 'flee';
+  const hpFrac = merchant ? CONFIG.surrender.merchantHpFrac : CONFIG.surrender.hpFrac;
+  const crewFrac = merchant ? CONFIG.surrender.merchantCrewFrac : CONFIG.surrender.crewFrac;
+  if (shouldSurrender(i.hp, i.maxHp, i.crew, i.maxCrew, hpFrac, crewFrac)) return 'surrendered';
 
   switch (i.state) {
     case 'wander':

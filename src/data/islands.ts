@@ -111,6 +111,8 @@ interface Raw {
   hidden?: boolean;
   phase?: Phase;
   closedAtReputation?: number;
+  /** Demirleme noktası elle (boylam, enlem): dar boğazdaki limanlar yanlış denize bakmasın. */
+  anchor?: [number, number];
 }
 
 const RAW: Raw[] = [
@@ -168,7 +170,7 @@ const RAW: Raw[] = [
   { id: 'midilli', name: 'Midilli', lon: 26.56, lat: 39.1, style: 'ottoman', owner: 'ottoman', services: SMALL, prices: PR.greek, description: 'Barbaros kardeşlerin doğduğu ada.' },
   { id: 'rodos', name: 'Rodos', lon: 28.23, lat: 36.45, style: 'fortress', owner: 'ottoman', services: MARKET, prices: PR.levant, description: '1522\'de Osmanlı\'ya geçen şövalye kalesi.' },
   { id: 'selanik', name: 'Selanik', lon: 22.94, lat: 40.63, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Yün ve kumaş pazarı.' },
-  { id: 'gelibolu', name: 'Gelibolu', lon: 26.67, lat: 40.41, style: 'ottoman', owner: 'ottoman', ...YARD(['kayik', 'kalyata', 'sebek', 'kadirga']), repairCostPerHp: 2, prices: PR.levant, description: 'Boğazın Osmanlı tersanesi.' },
+  { id: 'gelibolu', name: 'Gelibolu', lon: 26.66, lat: 40.415, anchor: [26.71, 40.385], style: 'ottoman', owner: 'ottoman', ...YARD(['kayik', 'kalyata', 'sebek', 'kadirga']), repairCostPerHp: 2, prices: PR.levant, description: 'Boğazın Osmanlı tersanesi.' },
   { id: 'istanbul', name: 'İstanbul', lon: 28.97, lat: 41.01, style: 'ottoman', owner: 'ottoman', ...YARD(['kadirga', 'frigate', 'galleon', 'bastarda', 'flagship'], 5), repairCostPerHp: 2, prices: PR.levant, description: 'Tersane-i Amire: 4. ve 5. seviye geliştirmeler burada.' },
   { id: 'izmir', name: 'İzmir', lon: 27.14, lat: 38.42, style: 'ottoman', owner: 'ottoman', services: MARKET, prices: PR.levant, description: 'Anadolu\'nun pamuk ve incir limanı.' },
 
@@ -197,7 +199,7 @@ function anchorFor(x: number, z: number): { x: number; z: number } {
 function build(r: Raw): IslandDef {
   const tx = lonToX(r.lon);
   const tz = latToZ(r.lat);
-  const a = anchorFor(tx, tz);
+  const a = r.anchor ? { x: lonToX(r.anchor[0]), z: latToZ(r.anchor[1]) } : anchorFor(tx, tz);
   return {
     id: r.id,
     name: r.name,

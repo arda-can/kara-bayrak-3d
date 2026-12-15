@@ -1,6 +1,7 @@
 import type { GroupId } from '../data/factions';
 import { startRelations, type Relations } from './relations';
 import type { RaidMemory } from './raid';
+import type { Holdings } from './workshops';
 import { GOOD_IDS } from '../data/goods';
 import { STARTING_ISLAND } from '../data/islands';
 import { SHIPS, STARTING_SHIP } from '../data/ships';
@@ -33,6 +34,8 @@ export interface PlayerState {
   group: GroupId | null;
   /** Yağmalanan kasabalar ve susturulan kaleler. */
   raids: RaidMemory;
+  /** Limanlardaki atölyeler (yatırımlar). */
+  holdings: Holdings;
 }
 
 export function emptyCargo(): Record<GoodId, number> {
@@ -63,5 +66,6 @@ export function createNewPlayer(): PlayerState {
     rel: startRelations(),
     group: null,
     raids: { raided: {}, silenced: {} },
+    holdings: {},
   };
 }

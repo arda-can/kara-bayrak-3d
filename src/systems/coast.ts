@@ -1,5 +1,5 @@
 import { CONFIG } from '../data/config';
-import { GROUPS } from '../data/factions';
+import { GROUPS, ownerName } from '../data/factions';
 import type { IslandDef } from '../data/islands';
 import { Cannonball } from '../entities/projectiles';
 import { dayOf } from '../logic/rules';
@@ -28,6 +28,8 @@ interface Fort {
   reload: number;
   /** Oyuncu bu kaleye ya da kasabaya saldırdı (bu oturumda). */
   provoked: boolean;
+  /** Dost kaleye kaza kurşunu: ilk isabette yalnızca uyarı verilir (oyun zamanı, sn). */
+  warnedAt: number;
 }
 
 interface Raid {
@@ -54,7 +56,7 @@ export class CoastSystem {
       if (!spec) continue;
       const x = isl.townX;
       const z = isl.townZ;
-      this.forts.push({ id: id++, isl, spec, x, z, y: Math.max(4, terrainHeight(x, z)) + 9, hp: spec.hp, reload: 2, provoked: false });
+      this.forts.push({ id: id++, isl, spec, x, z, y: Math.max(4, terrainHeight(x, z)) + 9, hp: spec.hp, reload: 2, provoked: false, warnedAt: -1e9 });
     }
   }
 
@@ -96,6 +98,13 @@ export class CoastSystem {
     for (const f of this.forts) {
       if (dist(x, z, f.x, f.z) > 70) continue;
       if (this.isSilenced(f)) return false;
+      if (!this.hostile(f) && this.g.timeSec - f.warnedAt > 60) {
+        // Dost/tarafsız kale: ilk isabet uyarıdır (yanlışlıkla ateş edilince hemen savaş çıkmasın)
+        f.warnedAt = this.g.timeSec;
+        const o = portOwner(f.isl);
+        this.g.notes.push(`${f.isl.name} kalesine isabet! Bir daha vurursan kale ateş açar${o ? `, ${ownerName(o)} ile aran bozulur` : ''}.`, 'bad');
+        return true;
+      }
       if (!f.provoked) {
         f.provoked = true;
         this.ownerDeed(f.isl, 'attack');
@@ -147,7 +156,7 @@ export class CoastSystem {
     for (const f of this.forts) {
       if (this.isSilenced(f)) continue;
       if (f.hp <= 0) f.hp = f.spec.hp; // susturma süresi bitti: onarıldı
-      if (!alive || g.mode !== 'playing' || !this.hostile(f)) continue;
+      if (!alive || g.mode !== 'playing' || g.timeSec < g.graceUntil || !this.hostile(f)) continue;
       const d = dist(f.x, f.z, pl.kin.x, pl.kin.z);
       if (d > f.spec.range * 1.6) continue;
       f.reload -= dt;
@@ -238,6 +247,11 @@ export class CoastSystem {
 
   raidPrompt(isl: IslandDef): string {
     return k(`F: Askerlerini gönder — ${isl.name} yağması`, `${isl.name}: Akın'a bas, askerlerini gönder`);
+  }
+
+  /** Oyuncu battı: kızgın kaleler sakinleşir (ilişki cezası kalır). */
+  forgive(): void {
+    for (const f of this.forts) f.provoked = false;
   }
 
   reset(): void {

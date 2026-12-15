@@ -14,10 +14,17 @@ export function dayOf(timeSec: number): number {
  * Teslim kuralı: can %20'nin veya mürettebat %25'in altına inerse
  * (ve gemi hâlâ su üstündeyse) beyaz bayrak çeker.
  */
-export function shouldSurrender(hp: number, maxHp: number, crew: number, maxCrew: number): boolean {
+export function shouldSurrender(
+  hp: number,
+  maxHp: number,
+  crew: number,
+  maxCrew: number,
+  hpFrac: number = CONFIG.surrender.hpFrac,
+  crewFrac: number = CONFIG.surrender.crewFrac,
+): boolean {
   if (hp <= 0) return false;
-  if (hp / maxHp < CONFIG.surrender.hpFrac) return true;
-  if (maxCrew > 0 && crew / maxCrew < CONFIG.surrender.crewFrac) return true;
+  if (hp / maxHp < hpFrac) return true;
+  if (maxCrew > 0 && crew / maxCrew < crewFrac) return true;
   return false;
 }
 
@@ -40,6 +47,27 @@ export function applyDeathPenalty(player: PlayerState): DeathPenalty {
   player.crew = Math.max(player.crew, Math.ceil(maxCrew * 0.5));
   player.stats.deaths += 1;
   return { goldLost, cargoLost };
+}
+
+/**
+ * Günlük tayfa ücreti (adam başı CONFIG.crew.wagePerDay, seyirdeki kumanya ile aynı oran).
+ * Altın yetmezse ödenemeyen adamların yarısı gemiyi terk eder.
+ */
+export function payWages(player: PlayerState, days = 1): { paid: number; deserted: number } {
+  const due = Math.ceil(player.crew * CONFIG.crew.wagePerDay * days);
+  if (due <= 0) return { paid: 0, deserted: 0 };
+  if (player.gold >= due) {
+    player.gold -= due;
+    return { paid: due, deserted: 0 };
+  }
+  const paid = player.gold;
+  player.gold = 0;
+  // Ödenmeyenlerin yarısı kaçar, ama gemi yürüyecek kadar (kadronun yarısı) kalır: parasız oyuncu batağa saplanmasın
+  const floor = Math.ceil(computeStats(player.shipId, player.upgrades).crew * 0.5);
+  const unpaidMen = Math.ceil(((due - paid) / due) * player.crew);
+  const deserted = Math.max(0, Math.min(player.crew - floor, Math.ceil(unpaidMen / 2)));
+  player.crew -= deserted;
+  return { paid, deserted };
 }
 
 /** Konum, adanın liman bölgesinde mi? */

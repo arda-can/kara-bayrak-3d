@@ -14,6 +14,12 @@ import type { PlayerState } from '../logic/player';
 import { MERCHANT_FEAR_LEVEL, RECRUIT_PRICE, merchantsFear, namLevel, namProgress, namTitle, recruit } from '../logic/crew';
 import { buyUpgrade, checkUpgrade, computeStats, missingHp, repair, repairCost } from '../logic/upgrades';
 import { button, el, fmt } from './dom';
+import { GOLD_PACKS, store, type BuyResult } from '../platform/store';
+import { ISLAND_BY_ID } from '../data/islands';
+import type { IslandId } from '../data/types';
+import { INVEST_REL, MAX_PER_PORT, WORKSHOPS, storageCap, type WorkshopKind } from '../data/workshops';
+import { buildFail, buildWorkshop, collect, demandPorts, holdingsAt, investBlock, kindsAt, producing, sellStock, type Holding } from '../logic/workshops';
+import { ISLANDS } from '../data/islands';
 import type { NoteKind } from './hud';
 
 export interface PortApi {
@@ -32,13 +38,15 @@ export interface PortApi {
   /** Oynanış kaydı için gerçekleşen altın hareketleri (oyun durumunu etkilemez). */
   sold(gold: number, units: number): void;
   spent(kind: 'trade' | 'repair' | 'upgrade' | 'ship', gold: number): void;
+  /** Altın paketi satın al (mağaza sağlayıcısı üzerinden). */
+  buyGold(packId: string): Promise<BuyResult>;
 }
 
 
-type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair';
-const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım' };
+type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair' | 'invest' | 'gold';
+const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım', invest: 'Atölye', gold: 'Hazine' };
 /** Sekme simgeleri (CSS ::before ile; metin değişmez). */
-const TAB_ICONS: Record<Tab, string> = { market: '⚖', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨' };
+const TAB_ICONS: Record<Tab, string> = { market: '⚖', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨', invest: '🏭', gold: '💰' };
 
 /** Liman menüsü: Pazar, Tersane, Meyhane (adaya göre) ve Onarım sekmeleri. */
 export class PortMenu {
@@ -105,6 +113,8 @@ export class PortMenu {
     // Her limanda adam bulunur; meyhanesi olmayan küçük limanlarda daha pahalı
     tabs.push('tavern');
     if (s.repair) tabs.push('repair');
+    if (kindsAt(this.island!).length > 0 || holdingsAt(this.api.player(), this.island!.id).length > 0) tabs.push('invest');
+    tabs.push('gold');
     return tabs;
   }
 
@@ -135,6 +145,8 @@ export class PortMenu {
     else if (this.tab === 'shipyard') this.renderShipyard(isl, p);
     else if (this.tab === 'ships') this.renderShips(isl, p);
     else if (this.tab === 'tavern') this.renderTavern(isl, p, stats.crew);
+    else if (this.tab === 'invest') this.renderInvest(isl, p, stats.cargo, stats.crew);
+    else if (this.tab === 'gold') this.renderGold(p);
     else this.renderRepair(isl, p);
   }
 
@@ -297,6 +309,149 @@ export class PortMenu {
       });
     }
     el('div', 'dim note-line', 'Kürekli gemiler hızlı ve çevik, kalabalık tayfayla borda ve akın için iyi; savaş gemileri dengeli; yük gemileri geniş ambarlı ama hantal. 5 kademe, aynı kademede kol değiştirebilirsin.', this.body);
+  }
+
+  /** Altın paketleri (Google Play satın alma). */
+  private renderGold(p: PlayerState): void {
+    const st = store();
+    el('div', 'dim note-line', st.name === 'none'
+      ? 'Altın paketleri Google Play sürümünde satın alınabilir. Web sürümünde yalnızca oynayarak altın kazanılır.'
+      : st.name === 'demo'
+        ? 'DENEME MAĞAZASI: gerçek para alınmaz.'
+        : 'Ödeme Google Play üzerinden yapılır. Altın hemen hesabına eklenir.', this.body);
+    const grid = el('div', 'gold-packs', undefined, this.body);
+    for (const pack of GOLD_PACKS) {
+      const card = el('div', 'gold-pack', undefined, grid);
+      if (pack.tag) el('div', 'gold-tag', pack.tag, card);
+      el('div', 'gold-amount', `${fmt(pack.gold)}`, card);
+      el('div', 'dim', 'altın', card);
+      const price = st.price(pack.id);
+      const b = button(price ?? (st.name === 'none' ? 'Play sürümünde' : '…'), async () => {
+        b.disabled = true;
+        const r = await this.api.buyGold(pack.id);
+        if (r.ok) this.api.notify(`${fmt(r.gold)} altın hazinene eklendi`, 'good');
+        else if (r.reason === 'error') this.api.notify('Satın alma tamamlanamadı', 'bad');
+        this.render();
+      }, 'btn primary small', card);
+      b.disabled = !st.ready();
+    }
+    el('div', 'dim note-line', `Şu an ${fmt(p.gold)} altının var. Satın alınan altın kaydına yazılır. Batarsan altının %${Math.round(CONFIG.death.goldLossFrac * 100)}'unu kaybedersin: büyük alımları limandayken harca.`, this.body);
+  }
+
+  /** Atölyeler: buradakiler (depo, yükle, sat), kurulabilecekler ve başka limanlardakilerin özeti. */
+  private renderInvest(isl: IslandDef, p: PlayerState, cargoCap: number, maxCrew: number): void {
+    const day = this.api.day();
+    const block = investBlock(isl, p);
+    const mine = holdingsAt(p, isl.id);
+    const working = producing(isl, p);
+    el('div', 'dim note-line', 'Atölye her gün (3 dakika) mal üretir ve buradaki depoda biriktirir. Uğrayınca ambarına yükle, o malı arayan bir limanda iyi fiyata sat ya da burada ucuza sat. Depo dolunca üretim durur.', this.body);
+
+    if (mine.length > 0) {
+      el('h3', 'sec-title', 'Buradaki atölyelerin', this.body);
+      if (!working) el('div', 'warn-line', 'Liman sana kapalı: atölyelerin üretmiyor.', this.body);
+      const t = el('table', 'grid invest', undefined, this.body);
+      for (const h of mine) this.holdingRow(t, isl, p, h, day, cargoCap, maxCrew);
+    }
+
+    const kinds = kindsAt(isl).filter((k) => !mine.some((h) => h.kind === k));
+    if (kinds.length > 0) {
+      el('h3', 'sec-title', `Kurulabilecek atölyeler (${mine.length}/${MAX_PER_PORT})`, this.body);
+      if (block === 'relation') {
+        const o = portOwner(isl);
+        el('div', 'warn-line', `Atölye kurmak için ${o ? ownerName(o) : 'liman sahibi'} ile ilişkin en az "İyi" (+${INVEST_REL}) olmalı. Onların düşmanlarını vur, gemilerine dokunma.`, this.body);
+      } else if (block === 'closed') el('div', 'warn-line', 'Bu liman sana kapalı.', this.body);
+      const t = el('table', 'grid invest', undefined, this.body);
+      for (const k of kinds) {
+        const def = WORKSHOPS[k];
+        const tr = el('tr', undefined, undefined, t);
+        el('td', 'ws-name', `${def.icon} ${def.name}`, tr);
+        const out = def.good ? `Günde ${def.perDay} ${GOODS[def.good].name}` : `Günde ${def.perDay} denizci yetiştirir`;
+        const sell = def.good ? ` · burada ${sellPrice(isl, def.good, day, this.api.market()) ?? '-'} altın/birim` : ' · ücretsiz tayfa';
+        const info = el('td', 'dim', out + sell, tr);
+        if (def.good) el('div', 'ws-demand', this.demandText(def.good), info);
+        const td = el('td', 'actions', undefined, tr);
+        const fail = buildFail(p, isl, k);
+        const b = button(`Kur · ${fmt(def.cost)}`, () => {
+          const r = buildWorkshop(p, isl, k, day);
+          if (r === null) {
+            this.api.notify(`${def.name} kuruldu: -${fmt(def.cost)} altın. Her gün üretecek.`, 'good');
+            this.api.spent('upgrade', def.cost);
+            this.api.changed();
+          }
+          this.render();
+        }, 'btn small', td);
+        b.disabled = fail !== null;
+        if (fail === 'full') b.textContent = 'Liman dolu';
+        else if (fail === 'gold') b.title = 'Altın yetmiyor';
+      }
+    }
+
+    // Başka limanlardaki atölyeler: nerede ne birikti
+    const others = (Object.entries(p.holdings) as [IslandId, Holding[]][]).filter(([id]) => id !== isl.id);
+    if (others.length > 0) {
+      el('h3', 'sec-title', 'Diğer atölyelerin', this.body);
+      const ul = el('div', 'ws-others', undefined, this.body);
+      for (const [id, list] of others) {
+        const where = ISLAND_BY_ID[id];
+        const txt = list
+          .map((h) => {
+            const d = WORKSHOPS[h.kind];
+            const unit = d.good ? GOODS[d.good].name : 'denizci';
+            return `${d.icon} ${Math.floor(h.stock)}/${storageCap(d)} ${unit}`;
+          })
+          .join(' · ');
+        el('div', '', `${where?.name ?? id}: ${txt}`, ul);
+      }
+    }
+  }
+
+  private demandText(g: import('../data/types').GoodId): string {
+    const ps = demandPorts(g, ISLANDS, 3);
+    return ps.length ? `İyi satılır: ${ps.map((p) => `${p.name} (${p.prices?.[g]})`).join(', ')}` : '';
+  }
+
+  private holdingRow(t: HTMLElement, isl: IslandDef, p: PlayerState, h: Holding, day: number, cargoCap: number, maxCrew: number): void {
+    const def = WORKSHOPS[h.kind];
+    const tr = el('tr', undefined, undefined, t);
+    el('td', 'ws-name', `${def.icon} ${def.name}`, tr);
+    const n = Math.floor(h.stock);
+    const cap = storageCap(def);
+    const unit = def.good ? GOODS[def.good].name : 'denizci';
+    const info = el('td', n >= cap ? 'ws-full' : 'dim', `Depo: ${n}/${cap} ${unit}${n >= cap ? ' (dolu, üretim durdu)' : ''}`, tr);
+    if (def.good) el('div', 'ws-demand', this.demandText(def.good), info);
+    const td = el('td', 'actions', undefined, tr);
+    if (def.good) {
+      const room = cargoCap - cargoUsed(p.cargo);
+      const take = button(`Ambara yükle (${Math.min(n, Math.max(0, room))})`, () => {
+        const got = collect(p, isl.id, h.kind as WorkshopKind, { cargo: cargoCap, crew: maxCrew });
+        if (got > 0) this.api.notify(`${got} ${unit} ambara yüklendi`, 'good');
+        this.api.changed();
+        this.render();
+      }, 'btn small', td);
+      take.disabled = n <= 0 || room <= 0;
+      const price = sellPrice(isl, def.good, day, this.api.market());
+      if (price !== null) {
+        const sb = button(`Burada sat · ${fmt(n * price)}`, () => {
+          const r = sellStock(p, isl.id, h.kind as WorkshopKind, price);
+          if (r.qty > 0) {
+            this.api.notify(`${r.qty} ${unit} satıldı: +${fmt(r.total)} altın`, 'good');
+            this.api.sold(r.total, r.qty);
+          }
+          this.api.changed();
+          this.render();
+        }, 'btn small', td);
+        sb.disabled = n <= 0;
+      }
+    } else {
+      const room = maxCrew - p.crew;
+      const b = button(`Gemiye al (${Math.min(n, Math.max(0, room))})`, () => {
+        const got = collect(p, isl.id, h.kind as WorkshopKind, { cargo: cargoCap, crew: maxCrew });
+        if (got > 0) this.api.notify(`${got} yetişmiş denizci gemiye katıldı`, 'good');
+        this.api.changed();
+        this.render();
+      }, 'btn small', td);
+      b.disabled = n <= 0 || room <= 0;
+    }
   }
 
   private renderTavern(isl: IslandDef, p: PlayerState, maxCrew: number): void {

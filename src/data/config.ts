@@ -76,6 +76,9 @@ export const CONFIG = {
   surrender: {
     hpFrac: 0.2,
     crewFrac: 0.25,
+    /** Tüccarlar (kaçan gemiler) savaşçı değil: yarı hasarda teslim olur, uzun kovalamaca ve kazara batırma azalır. */
+    merchantHpFrac: 0.45,
+    merchantCrewFrac: 0.4,
   },
 
   death: {
@@ -83,6 +86,8 @@ export const CONFIG = {
     respawnHpFrac: 0.5,
     /** Batış animasyonu süresi (sn). */
     sinkDuration: 5,
+    /** Yeniden doğunca koruma süresi (sn): kale ve düşman hasarı yok. */
+    graceSec: 8,
   },
 
   loot: {
@@ -92,6 +97,11 @@ export const CONFIG = {
     crateCount: 3,
     cratePickupRange: 16,
     boardRange: 48,
+  },
+
+  crew: {
+    /** Günlük ücret ve erzak, adam başı (altın). Harita seyrindeki kumanya ile aynı oran. */
+    wagePerDay: 0.6,
   },
 
   economy: {
