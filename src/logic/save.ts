@@ -14,6 +14,9 @@ import { createNewPlayer, type PlayerState } from './player';
 import { computeStats } from './upgrades';
 import type { WindState } from './wind';
 import { normalizeHoldings } from './workshops';
+import { normalizeQuestLog } from './quests';
+import { MAP_PIECES, normalizeTreasure } from './treasure';
+import { RELICS, type RelicId } from '../data/relics';
 
 /** Kayıt formatı değişince artır ve MIGRATIONS'a eski→yeni dönüşümü ekle. */
 export const SAVE_VERSION = 1;
@@ -82,6 +85,11 @@ function normalize(raw: any): SaveData {
   const disc: IslandId[] = Array.isArray(p.discovered) ? p.discovered.filter((id: IslandId) => !!ISLAND_BY_ID[id]) : [];
   player.discovered = [...new Set<IslandId>([...def.discovered, ...disc])];
   player.stats = { ...def.stats, ...(p.stats ?? {}) };
+  player.quests = normalizeQuestLog(p.quests);
+  player.treasure = normalizeTreasure(p.treasure);
+  player.relics = Array.isArray(p.relics) ? [...new Set<RelicId>(p.relics.filter((r: unknown) => typeof r === 'string' && r in RELICS))] : [];
+  player.mapPieces = clamp(Math.floor(num(p.mapPieces, 0)), 0, MAP_PIECES);
+  player.treasuresFound = Math.max(0, Math.floor(num(p.treasuresFound, 0)));
 
   const port = ISLAND_BY_ID[player.lastPort];
   return {

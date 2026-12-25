@@ -49,6 +49,7 @@ interface Voice {
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private bus: AudioNode | null = null;
   private noise: AudioBuffer | null = null;
   private voices = 0;
   private lastSplash = 0;
@@ -77,6 +78,11 @@ export class Sfx {
     return this.ctx?.state === 'running';
   }
 
+  /** Müzik ve ortam sesinin paylaştığı bağlam (ilk dokunuştan önce null). Top sesi ortak sıkıştırıcıda müziği bastırır. */
+  get audio(): { ctx: AudioContext; out: AudioNode; noise: AudioBuffer } | null {
+    return this.ctx && this.bus && this.noise ? { ctx: this.ctx, out: this.bus, noise: this.noise } : null;
+  }
+
   /** Ses bağlamını kurar ya da uyandırır; yalnızca kullanıcı dokunuşu içinde çağrılmalı. */
   private ensure(): void {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -100,6 +106,7 @@ export class Sfx {
         for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
         this.ctx = ctx;
         this.master = master;
+        this.bus = comp;
         this.noise = buf;
       } catch {
         return;

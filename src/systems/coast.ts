@@ -139,6 +139,7 @@ export class CoastSystem {
     g.notes.push(`${f.isl.name} kalesi sustu! Askerlerini göndermenin tam zamanı`, 'good');
     g.gainNam(NAM_GAIN.sinkArmed);
     this.ownerDeed(f.isl, 'sink');
+    g.quests.onEvent({ type: 'silence', port: f.isl.id });
   }
 
   private ownerDeed(isl: IslandDef, d: 'attack' | 'sink' | 'plunder'): void {
@@ -226,6 +227,7 @@ export class CoastSystem {
     g.gainNam(NAM_GAIN.plunder * 2);
     this.ownerDeed(r.isl, 'plunder');
     this.ownerDeed(r.isl, 'plunder');
+    g.quests.onEvent({ type: 'raid' });
   }
 
   private fire(f: Fort): void {

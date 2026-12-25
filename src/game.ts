@@ -53,14 +53,23 @@ import { LandRenderer } from './world/landRenderer';
 import { TownRenderer, townSize } from './world/towns';
 import { collideShip, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
+import { dayFraction, daylightAt, isNight, lightDir, newDaylight } from './world/daylight';
+import { setLampLevel } from './render/lamps';
+import { RELIC_FX, relicMult } from './data/relics';
+import { dropContract } from './logic/quests';
+import { QuestSystem } from './systems/quests';
+import { Journal, LetterCard, Tracker } from './ui/journal';
+import { Soundscape, type SoundScene } from './audio/soundscape';
 import { Ocean } from './world/ocean';
 
-export type Mode = 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead' | 'voyage';
+export type Mode = 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead' | 'voyage' | 'journal';
 
 const FOG_NEAR = 330;
 const FOG_FAR = 1300;
 /** Kameradan bu kadar uzaktaki gemiler çizilmez (sis zaten gizler). */
 const DRAW_DIST = 1450;
+/** Ana menünün arkasındaki sahne hep ikindi ışığında. */
+const MENU_TIME = 0.578;
 /** Düşmanın can çubuğu bu mesafeden yakında görünür. */
 const BAR_DIST = 650;
 /** Hasarsız gemilerin bayrak etiketinin göründüğü uzaklık. */
@@ -124,10 +133,19 @@ export class Game {
     () => (this.player ? { x: this.player.kin.x, z: this.player.kin.z, yaw: this.cam.viewYaw } : { x: 0, z: 0, yaw: 0 }),
   );
 
+  /** Müzik ve ortam sesi (deniz, rüzgâr). */
+  readonly soundscape = new Soundscape(this.sfx, () => this.settings);
+  readonly tracker: Tracker;
+  readonly letters: LetterCard;
+  readonly journal: Journal;
+  private readonly daylight = newDaylight();
+  private readonly lightVec = { x: 0, y: 1, z: 0 };
+
   // Sistemler: Game bunları koordine eder
   readonly combat = new CombatSystem(this);
   readonly spawner = new SpawnSystem(this);
   readonly coast = new CoastSystem(this);
+  readonly quests = new QuestSystem(this);
   voyage!: VoyageSystem;
   readonly port = new PortSystem(this);
   readonly controls = new Controls(this);
@@ -186,6 +204,20 @@ export class Game {
     this.bars = new ShipBars(ui);
     this.hud = new Hud(ui);
     this.minimap = new Minimap(this.hud.root);
+    this.tracker = new Tracker(this.hud.root, () => this.openJournal());
+    this.letters = new LetterCard(ui);
+    this.journal = new Journal(ui, {
+      player: () => this.ps,
+      close: () => this.closeJournal(),
+      track: (id) => {
+        this.ps.quests.track = id;
+        this.quests.refresh();
+      },
+      drop: (id) => {
+        dropContract(this.ps, id);
+        this.quests.refresh();
+      },
+    });
     this.touch = new TouchControls(ui, this.input, this.renderer.domElement);
     this.touch.onZoom = (f) => this.cam.zoomBy(f);
     this.touch.onRotate = (dy, dp) => {
@@ -229,6 +261,8 @@ export class Game {
       sold: (gold, units) => this.telemetry.sale(gold, units),
       spent: (kind, gold) => this.telemetry.spend(kind, gold),
       buyGold: (id) => store().buy(id),
+      questsChanged: () => this.quests.refresh(),
+      questPaid: (c) => this.quests.payContract(c),
       shipChanged: () => {
         const k = this.player.kin;
         this.createPlayerShip(k.x, k.z, k.heading);
@@ -379,6 +413,8 @@ export class Game {
     this.mode = 'playing';
     this.menus.hide();
     this.bigMap.hide();
+    this.journal.hide();
+    this.letters.hide();
     this.hud.setVisible(true);
     this.telemetry.beginSession(this.telemetryCtx(), { ...this.ps.cargo });
   }
@@ -485,19 +521,29 @@ export class Game {
     this.port.boardTarget = null;
     this.port.reopenPort = null;
     this.port.raidTarget = null;
+    this.port.questAction = null;
+    this.quests.reset();
     if (this.coast.forts.length === 0) this.coast.init(this.islands);
     this.coast.reset();
   }
 
   removeShip(s: Ship): void {
     this.scene.remove(s.view.root);
-    s.view.dispose();
+    s.dispose();
+  }
+
+  /** Gemi + geliştirmeler + yadigârlar. */
+  private shipStats(): ShipStats {
+    const s = computeStats(this.ps.shipId, this.ps.upgrades);
+    s.maxSpeed *= relicMult(this.ps.relics, 'yelken', RELIC_FX.speedMult);
+    s.reloadSec *= relicMult(this.ps.relics, 'olcek', RELIC_FX.reloadMult);
+    return s;
   }
 
   createPlayerShip(x: number, z: number, heading: number): void {
     if (this.player) this.removeShip(this.player);
     const def = SHIPS[this.ps.shipId];
-    this.stats = computeStats(this.ps.shipId, this.ps.upgrades);
+    this.stats = this.shipStats();
     this.player = new Ship({
       faction: 'player',
       spec: def,
@@ -522,7 +568,7 @@ export class Game {
 
   /** Geliştirme/onarım sonrası gemi değerlerini oyuncu durumundan tazeler. */
   refreshPlayerStats(): void {
-    this.stats = computeStats(this.ps.shipId, this.ps.upgrades);
+    this.stats = this.shipStats();
     const pl = this.player;
     pl.baseMaxSpeed = pl.handling.maxSpeed = this.stats.maxSpeed;
     pl.handling.turnRate = this.stats.turnRate;
@@ -553,6 +599,20 @@ export class Game {
     this.save();
     this.telemetry.flush();
     this.menus.showPause(note);
+  }
+
+  // ---------------------------------------------------------------- kaptan defteri
+
+  openJournal(): void {
+    if (this.mode !== 'playing') return;
+    this.mode = 'journal';
+    this.journal.show();
+  }
+
+  closeJournal(): void {
+    if (this.mode !== 'journal') return;
+    this.journal.hide();
+    this.mode = 'playing';
   }
 
   // ---------------------------------------------------------------- öğretici
@@ -616,7 +676,7 @@ export class Game {
   /** Nam puanı ekler, seviye atlayınca bildirir. */
   gainNam(n: number): void {
     const before = namLevel(this.ps.nam);
-    this.ps.nam += n;
+    this.ps.nam += Math.round(n * relicMult(this.ps.relics, 'sancak', RELIC_FX.namMult));
     const after = namLevel(this.ps.nam);
     if (after > before) {
       this.notes.push(`Namın yürüdü! Seviye ${after}: ${namTitle(after)}`, 'good');
@@ -789,6 +849,7 @@ export class Game {
     const stillAlive = this.mode === 'playing';
     this.combat.stepCrates(dt, stillAlive);
     this.coast.step(dt, stillAlive);
+    this.quests.step(dt, stillAlive);
     if (stillAlive) this.port.step();
     this.spawner.step(dt);
     this.stepAmbientFx(dt);
@@ -835,6 +896,7 @@ export class Game {
         .map((e) => ({ x: e.kin.x, z: e.kin.z, faction: e.faction, surrendered: e.ai === 'surrendered' || e.ai === 'released' })),
       crates: this.crates.map((c) => ({ x: c.x, z: c.z })),
       windDir: this.wind.dir,
+      marks: this.quests.marks(),
     };
   }
 
@@ -855,6 +917,7 @@ export class Game {
 
   /** Geminin oyuncuya tavrı (etiket rengi). */
   stanceOf(e: Enemy): 'hostile' | 'neutral' | 'friend' {
+    if (e.ally) return 'friend';
     if (e.ai === 'attack' || e.behavior === 'aggressive' || e.behavior === 'hunt' || e.behavior === 'boss') return 'hostile';
     const r = e.owner ? (this.ps.rel[e.owner] ?? 0) : 0;
     if (r <= HOSTILE_AT) return 'hostile';
@@ -873,7 +936,7 @@ export class Game {
     const cy = Math.cos(yaw);
     let need = 0;
     for (const e of this.enemies) {
-      if (e.sinking || e.ai === 'released' || e.ai === 'wander') continue;
+      if (e.sinking || e.ally || e.ai === 'released' || e.ai === 'wander') continue;
       const dx = e.kin.x - k.x;
       const dz = e.kin.z - k.z;
       if (Math.hypot(dx, dz) > 330) continue;
@@ -884,6 +947,29 @@ export class Game {
       need = Math.max(need, this.cam.needDist(lat, fwd));
     }
     return Math.min(need, this.cam.baseDist * 2.1);
+  }
+
+  /** Günün saatine göre gök, güneş, deniz ve fener ışıkları. */
+  private applyDaylight(): void {
+    const f = this.mode === 'menu' ? MENU_TIME : dayFraction(this.timeSec);
+    const d = daylightAt(f, this.daylight);
+    this.sun.apply(d, lightDir(f, this.lightVec));
+    this.ocean.applyLight(d, this.sun.dir);
+    (this.scene.background as THREE.Color).setRGB(d.sky[0], d.sky[1], d.sky[2], THREE.SRGBColorSpace);
+    this.fog.color.copy(this.scene.background as THREE.Color);
+    setLampLevel(d.lamp);
+  }
+
+  /** Müzik ve ortam sesi için sahnenin havası. */
+  private soundScene(): SoundScene {
+    const k = this.player.kin;
+    const fight = !!this.quests.battle || this.enemies.some((e) => !e.sinking && !e.ally && e.ai === 'attack' && dist(e.kin.x, e.kin.z, k.x, k.z) < 700);
+    return {
+      mood: this.mode === 'port' ? 'port' : fight && this.mode !== 'menu' ? 'battle' : 'sail',
+      night: this.mode !== 'menu' && isNight(dayFraction(this.timeSec)),
+      speed: this.player.handling.maxSpeed > 0 ? k.speed / this.player.handling.maxSpeed : 0,
+      quiet: this.mode === 'paused' || this.mode === 'journal' || this.mode === 'map' || this.mode === 'dead',
+    };
   }
 
   frame(alpha: number, frameDt: number): void {
@@ -947,6 +1033,7 @@ export class Game {
       if (shift) this.cam.camera.setViewOffset(w, h, w * shift, 0, w, h);
       else this.cam.camera.clearViewOffset();
     }
+    this.applyDaylight();
     this.ocean.update(this.waveTime, this.cam.camera.position.x, this.cam.camera.position.z);
     this.sun.follow(this.cam.focus.x, this.cam.focus.z);
 
@@ -964,6 +1051,7 @@ export class Game {
         cargoCap: this.stats.cargo,
         sail: pl.kin.sail,
         day: dayOf(this.timeSec),
+        night: isNight(dayFraction(this.timeSec)),
         windDir: this.wind.dir,
         heading: this.cam.viewYaw,
         windMult: Math.max(windMultiplier(pl.kin.heading, this.wind.dir), pl.handling.windFloor ?? 0),
@@ -981,7 +1069,7 @@ export class Game {
       this.touch.update({
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
-        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
+        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.questAction ? this.port.questAction : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
         ammo: AMMO[this.ps.ammo].short,
       });
       if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.viewYaw } });
@@ -1015,6 +1103,12 @@ export class Game {
       this.bars.update(this.cam.camera, entries, frameDt);
       this.combat.flushDamage(frameDt);
     }
+    const inGame = this.mode === 'playing' || this.mode === 'dead';
+    this.letters.frame(frameDt, this.mode === 'playing');
+    // Öğretici ve mektup aynı yeri kullanır: hedef göstergesi onlardan sonra gelir
+    this.tracker.update(!inGame || this.tutorial || this.letters.visible ? null : this.quests.trackerData());
+    this.quests.frame(this.waveTime, inGame && !this.tutorial);
+    this.soundscape.frame(frameDt, this.soundScene());
     this.debug?.update(frameDt);
 
     // Öğretici yalnızca oyun akarken ilerler

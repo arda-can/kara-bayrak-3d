@@ -10,6 +10,8 @@ import { emptyLoot, sinkLoot, splitIntoCrates, takeLoot, type TakeResult } from 
 import { dist } from '../logic/mathx';
 import { GROUP_SHARE } from '../logic/relations';
 import { GROUPS } from '../data/factions';
+import { RELIC_FX, relicMult } from '../data/relics';
+import { dayFraction, visibility } from '../world/daylight';
 import { AMMO, NAM_GAIN, addSailDamage, crewLoss, crewReloadMult, merchantsFear, namLevel } from '../logic/crew';
 import { randRange } from '../logic/rng';
 import { applyWorldBounds, resolveCircleCollision, stepKinematics } from '../logic/sailing';
@@ -43,7 +45,7 @@ export class CombatSystem {
     const a = AMMO[ammo];
     const opts = { rangeMult: a.range, spreadDeg: a.spreadDeg };
     for (const shot of broadsideShots(ship.kin, ship, ship.cannonsPerSide, side, g.rng, aimOffset, opts)) {
-      const b = new Cannonball(shot, ship.damage, fromPlayer, ammo);
+      const b = new Cannonball(shot, ship.damage, fromPlayer, ammo, (ship as Enemy).ally === true);
       g.scene.add(b.mesh);
       g.balls.push(b);
     }
@@ -108,6 +110,7 @@ export class CombatSystem {
   /** Teslim olan gemiye borda: ganimetin tamamı alınır, gemi serbest kalır. */
   board(e: Enemy): void {
     const g = this.g;
+    e.loot.gold = Math.floor(e.loot.gold * relicMult(g.ps.relics, 'muhur', RELIC_FX.plunderGold));
     const r = takeLoot(g.ps, e.loot, g.stats.cargo);
     if (g.ps.group && r.gold > 0) {
       const share = Math.floor(r.gold * GROUP_SHARE);
@@ -125,16 +128,21 @@ export class CombatSystem {
     g.notes.push(`${e.name} yağmalandı!`, 'good');
     g.gainNam(NAM_GAIN.plunder);
     this.collect(r, e.kin.x, e.kin.z, e.id);
+    g.quests.lootPiece(e, 'plunder');
+    g.quests.onEvent({ type: 'plunder', owner: e.owner, tag: e.tag });
   }
 
-  sinkEnemy(e: Enemy): void {
+  /** byPlayer: müttefikin batırdığı gemi oyuncuya nam ve ilişki yazmaz. */
+  sinkEnemy(e: Enemy, byPlayer = true): void {
     const g = this.g;
     e.ai = 'sinking';
     e.sinkT = 0;
     e.kin.sail = 0;
-    g.ps.stats.sunk += 1;
-    g.deed(e, 'sink');
-    g.gainNam(e.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
+    if (byPlayer) {
+      g.ps.stats.sunk += 1;
+      g.deed(e, 'sink');
+      g.gainNam(e.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
+    }
     g.effects.splash(e.kin.x, e.kin.z, 2);
     g.sfx.splash(e.kin.x, e.kin.z, 3);
     let crates = 0;
@@ -153,6 +161,32 @@ export class CombatSystem {
     }
     e.loot = emptyLoot();
     g.notes.push(`${e.name} battı!${crates > 0 ? ' Sandıklar denizde, 30 saniyen var.' : ''}`, 'info');
+    if (byPlayer) {
+      if (!e.plundered) g.quests.lootPiece(e, 'sink');
+      g.quests.onEvent({ type: 'sink', owner: e.owner, tag: e.tag });
+    }
+  }
+
+  /** Muharebede herkesin kendi hedefi var: müttefik en yakın düşmanı, düşman en yakın bizden gemiyi seçer. */
+  private battleWorld(e: Enemy, w: AiWorld, alive: boolean): AiWorld {
+    const g = this.g;
+    if (!e.ally && !e.battle) return w;
+    if (e.ally && e.ai !== 'released' && e.hp < e.maxHp * 0.25) {
+      e.ai = 'released';
+      e.aiTime = 0;
+      g.notes.push(`${e.name} ağır yara aldı, geri çekiliyor`, 'bad');
+    }
+    let best: Ship | null = e.battle && alive ? g.player : null;
+    let bd = best ? dist(e.kin.x, e.kin.z, best.kin.x, best.kin.z) : Infinity;
+    for (const o of g.enemies) {
+      if (o.sinking || o.ai === 'surrendered' || o.ai === 'released' || !(e.ally ? o.battle : o.ally)) continue;
+      const d = dist(e.kin.x, e.kin.z, o.kin.x, o.kin.z);
+      if (d < bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    return best ? { ...w, player: best, playerAlive: true, visibility: 1 } : { ...w, playerAlive: false };
   }
 
   stepEnemies(dt: number, alive: boolean): void {
@@ -167,6 +201,7 @@ export class CombatSystem {
       islands: g.islands,
       fire: (e, side, off) => this.fire(e, side, off, false),
       merchantFear: merchantsFear(namLevel(g.ps.nam)),
+      visibility: visibility(dayFraction(g.timeSec)),
       onSurrender: (e) => {
         e.showWhiteFlag();
         g.notes.push(k(`${e.name} teslim oldu! Yanaş ve F ile borda et`, `${e.name} teslim oldu! Yanaş ve yağmala`), 'good');
@@ -184,7 +219,7 @@ export class CombatSystem {
         if (e.sinkT >= CONFIG.death.sinkDuration) removed = true;
         continue;
       }
-      updateEnemy(e, world);
+      updateEnemy(e, g.quests.battle ? this.battleWorld(e, world, alive) : world);
       stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt);
       applyWorldBounds(e.kin, dt);
       collideShip(e.kin, e.length, e.width, e.handling.maxSpeed, dt);
@@ -248,22 +283,25 @@ export class CombatSystem {
         g.effects.trail(b.x, b.y, b.z);
       }
 
-      if (b.fromPlayer) {
+      if (b.fromPlayer || b.ally) {
         for (const e of g.enemies) {
-          if (e.sinking || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
+          // Müttefikler arası dost ateşi yok; müttefik güllesi teslim olan gemiyi batırmaz
+          if (e.sinking || e.ally || (b.ally && !this.g.quests.battle) || (b.ally && e.ai === 'surrendered') || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
           const hull = b.damage * AMMO[b.ammo].hull;
           e.hp = applyDamage(e.hp, hull);
           e.crew -= crewLoss(b.damage, b.ammo, e.crew, g.rng);
           e.sailDmg = addSailDamage(e.sailDmg, b.damage, b.ammo);
-          if (!e.provoked) g.deed(e, 'attack');
-          e.provoked = true;
+          if (b.fromPlayer) {
+            if (!e.provoked) g.deed(e, 'attack');
+            e.provoked = true;
+            if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), hull);
+            this.noteDamage(e, hull, false);
+          }
           e.sinceHit = 0;
-          if (g.telemetry.enabled) g.telemetry.hit(g.targetView(e), hull);
-          this.noteDamage(e, hull, false);
           g.effects.hit(b.x, Math.max(2, b.y), b.z);
           g.sfx.hit(b.x, b.z);
           b.dead = true;
-          if (e.hp <= 0) this.sinkEnemy(e);
+          if (e.hp <= 0) this.sinkEnemy(e, b.fromPlayer);
           break;
         }
       } else if (alive && g.mode === 'playing' && pointHitsShip(b.x, b.y, b.z, pl.box)) {
@@ -286,6 +324,16 @@ export class CombatSystem {
         g.cam.addShake(1.4);
         b.dead = true;
         if (pl.hp <= 0) g.die();
+      } else if (g.quests.battle) {
+        for (const e of g.quests.battle.allies) {
+          if (e.sinking || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
+          e.hp = Math.max(1, e.hp - b.damage * AMMO[b.ammo].hull); // adı bilinen reisler batmaz, geri çekilir
+          e.sinceHit = 0;
+          g.effects.hit(b.x, Math.max(2, b.y), b.z);
+          g.sfx.hit(b.x, b.z);
+          b.dead = true;
+          break;
+        }
       }
 
       if (!b.dead) {

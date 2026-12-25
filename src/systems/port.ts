@@ -7,6 +7,7 @@ import type { IslandId } from '../data/types';
 import type { Enemy } from '../entities/ship';
 import { dist } from '../logic/mathx';
 import { canDock, inPortZone } from '../logic/rules';
+import { RELIC_FX, relicMult } from '../data/relics';
 import type { Game } from '../game';
 
 /** Liman: yanaşma, menü açma/kapama, keşif, borda hedefi ve ekran ipuçları. */
@@ -18,6 +19,8 @@ export class PortSystem {
   reopenPort: IslandDef | null = null;
   /** Akın yapılabilecek düşman liman. */
   raidTarget: IslandDef | null = null;
+  /** Görev eylemi (Kaz, Muharebe) düğme adı; yoksa null. */
+  questAction: string | null = null;
   /** Şu an yanaşılmış liman (liman kamerası için). */
   current: IslandDef | null = null;
   /** Limana giriş anı (kamera süzülmesi için). */
@@ -36,6 +39,7 @@ export class PortSystem {
     g.player.sailDmg = 0; // limanda yelkenler yamanır
     this.portLock = isl.id;
     g.portVisits++;
+    g.quests.onEvent({ type: 'dock', port: isl.id });
     this.current = isl;
     this.enteredAt = performance.now();
     g.save();
@@ -59,10 +63,12 @@ export class PortSystem {
     this.hint = '';
     this.reopenPort = null;
     this.raidTarget = null;
+    this.questAction = null;
 
     // Keşif
+    const range = CONFIG.world.discoverRange * relicMult(g.ps.relics, 'pergel', RELIC_FX.discoverMult);
     for (const isl of g.islands) {
-      if (!g.ps.discovered.includes(isl.id) && dist(pl.x, pl.z, isl.x, isl.z) < isl.radius + CONFIG.world.discoverRange) {
+      if (!g.ps.discovered.includes(isl.id) && dist(pl.x, pl.z, isl.x, isl.z) < isl.radius + range) {
         g.ps.discovered.push(isl.id);
         g.notes.push(`${isl.name} keşfedildi!`, 'good');
       }
@@ -83,13 +89,18 @@ export class PortSystem {
     }
 
     // Liman
-    const zone = g.islands.find((i) => inPortZone(i, pl.x, pl.z)) ?? null;
+    // Muharebe sürerken limana sığınıp onarılmaz
+    const zone = g.quests.battle ? null : g.islands.find((i) => inPortZone(i, pl.x, pl.z)) ?? null;
     if (this.portLock && !inPortZone(ISLAND_BY_ID[this.portLock], pl.x, pl.z, 25)) this.portLock = null;
 
+    const quest = g.quests.prompt();
     if (this.boardTarget) {
       this.hint = k(`F: ${this.boardTarget.name} — borda et ve ganimeti al`, `${this.boardTarget.name}: Yağmala'ya bas`);
     } else if (g.coast.raid) {
       this.hint = g.coast.raidHint();
+    } else if (quest) {
+      this.hint = quest.hint;
+      this.questAction = quest.label || null;
     } else if (zone && g.coast.hostilePort(zone)) {
       if (g.coast.canRaid(zone)) {
         this.raidTarget = zone;

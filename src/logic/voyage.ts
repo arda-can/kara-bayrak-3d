@@ -36,21 +36,22 @@ export function planVoyage(
   crew: number,
   rng: Rng,
   dangerBias = 0,
+  risk = 1,
 ): VoyagePlan {
   const routeLen = dist(from.x, from.z, to.x, to.z) * DETOUR;
   const gameSec = routeLen / Math.max(5, maxSpeed * WIND_AVG);
   const days = gameSec / CONFIG.time.dayLengthSec;
   const animSec = clamp(2.5 + routeLen / 6000, 3, 9);
   const cost = Math.ceil(crew * Math.max(0.25, days) * 0.6);
-  const event = rollEvent(rng, routeLen, dangerBias);
+  const event = rollEvent(rng, routeLen, dangerBias, risk);
   return { routeLen, gameSec, days, animSec, cost, event, eventAt: 0.35 + rng() * 0.35 };
 }
 
-/** Uzun yolculukta olay olasılığı artar; dangerBias (0..1) korsan sularında karşılaşmayı artırır. */
-export function rollEvent(rng: Rng, routeLen: number, dangerBias = 0): VoyageEvent {
+/** Uzun yolculukta olay olasılığı artar; dangerBias (0..1) korsan sularında karşılaşmayı artırır. risk: kötü olay çarpanı (Usturlap). */
+export function rollEvent(rng: Rng, routeLen: number, dangerBias = 0, risk = 1): VoyageEvent {
   const long = clamp(routeLen / 12000, 0.2, 1);
-  const pCorsair = 0.12 * long + 0.18 * dangerBias;
-  const pStorm = 0.1 * long;
+  const pCorsair = (0.12 * long + 0.18 * dangerBias) * risk;
+  const pStorm = 0.1 * long * risk;
   const pMerchant = 0.08 * long;
   const pFair = 0.15;
   const r = rng();

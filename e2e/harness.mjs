@@ -104,13 +104,20 @@ export const clickText = (page, selector, text) =>
     text,
   );
 
-/** Hata ayıklama açık sayfayı yükler ve temiz kayıtla ana menüye getirir. */
-export async function openFresh(page, { clear = true } = {}) {
-  await page.goto(`${BASE}/?debug`, { waitUntil: 'load' });
+/**
+ * Hata ayıklama açık sayfayı yükler ve temiz kayıtla ana menüye getirir.
+ * light: düşük çözünürlük, gölgesiz. Oyun mantığını sınayan senaryolar ekran kartını yormasın, aynı anda koşabilsin.
+ */
+export async function openFresh(page, { clear = true, light = false } = {}) {
   if (clear) {
-    await ev(page, () => localStorage.clear());
-    await page.reload({ waitUntil: 'load' });
+    // Kayıt, aynı kökenin hafif bir sayfasında silinir: oyun iki kez yüklenmez
+    await page.goto(`${BASE}/gizlilik.html`, { waitUntil: 'load' });
+    await ev(page, (light) => {
+      localStorage.clear();
+      if (light) localStorage.setItem('karaBayrak.settings', JSON.stringify({ quality: { resolution: 50, shadows: false } }));
+    }, light);
   }
+  await page.goto(`${BASE}/?debug`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.game && document.querySelector('.menu-panel .btn'), { timeout: 30000 });
 }
 

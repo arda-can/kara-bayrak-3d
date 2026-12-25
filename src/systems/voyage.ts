@@ -7,6 +7,7 @@ import { portClosed } from '../logic/relations';
 import { dayOf } from '../logic/rules';
 import { EVENT_TEXT, MIN_VOYAGE_DIST, interrupts, planVoyage, stormDamage, type VoyagePlan } from '../logic/voyage';
 import { nearestSea } from '../world/land';
+import { RELIC_FX, relicMult } from '../data/relics';
 import { el, fmt } from '../ui/dom';
 import type { Game } from '../game';
 
@@ -57,6 +58,7 @@ export class VoyageSystem {
       && Math.hypot(e.kin.x - k.x, e.kin.z - k.z) < 700);
     if (danger) return 'Düşman peşindeyken uzun seyre çıkılmaz';
     if (g.coast.raid) return 'Askerlerin karada!';
+    if (g.quests.battle) return 'Muharebe sürüyor!';
     return null;
   }
 
@@ -77,7 +79,7 @@ export class VoyageSystem {
       const h = g.islands.find((i) => i.id === gr.home);
       if (h && Math.hypot(h.x - mx, h.z - mz) < 4000) danger = Math.max(danger, 1 - Math.hypot(h.x - mx, h.z - mz) / 4000);
     }
-    const plan = planVoyage(k, to, g.stats.maxSpeed, g.player.crew, g.rng, danger);
+    const plan = planVoyage(k, to, g.stats.maxSpeed, g.player.crew, g.rng, danger, relicMult(g.ps.relics, 'usturlap', RELIC_FX.voyageRisk));
     const here = g.islands.find((i) => Math.hypot(i.x - k.x, i.z - k.z) < 400);
     this.active = { from: { x: k.x, z: k.z, name: here?.name ?? 'Açık deniz' }, to, plan, t: 0, eventShown: false, hold: false };
     g.ps.gold = Math.max(0, g.ps.gold - plan.cost);

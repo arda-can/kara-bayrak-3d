@@ -1,7 +1,13 @@
 // `npm run e2e`: üretim derlemesinde kritik senaryolar. Çıkış kodu 0 = hepsi geçti.
-import { BASE, clickText, ev, launchBrowser, newPage, openFresh, sleep, startNewGame, startServer, waitSim } from './harness.mjs';
+import { BASE, clickText, ev, launchBrowser, newPage, openFresh as openFull, sleep, startNewGame, startServer, waitSim } from './harness.mjs';
 
-const only = process.argv[2]; // örn: `npm run e2e -- tab`
+/** Mantık senaryoları hafif çizimle koşar; tam kaliteyi 'yeni oyun' ve 'kalite ayarları' senaryoları sınar (openFull). */
+const openFresh = (page, o) => openFull(page, { light: true, ...o });
+
+const arg = process.argv[2]; // örn: `npm run e2e -- tab`
+// Sıra numaraları: `npm run e2e -- #0,3,7` (paralel koşucu yükü süreye göre dağıtmak için kullanır)
+const picks = arg?.startsWith('#') ? new Set(arg.slice(1).split(',').map(Number)) : null;
+const only = picks ? undefined : arg;
 const results = [];
 
 function check(name, ok, detail = '') {
@@ -33,7 +39,7 @@ scenario('üretim kapısı: hata ayıklama kapalı', async ({ browser }) => {
 
 scenario('yeni oyun ve temel kontroller', async ({ browser }) => {
   const { page, problems } = await newPage(browser);
-  await openFresh(page);
+  await openFull(page);
   await startNewGame(page, { skipTutorial: false });
   check('oyun başladı, başlangıç altını 100', await ev(page, () => window.game.mode === 'playing' && window.game.ps.gold === 100));
   check('öğretici 1. adımda ("Yelkeni aç")', await ev(page, () => document.querySelector('.tutorial-title')?.textContent === 'Yelkeni aç'));
@@ -106,7 +112,7 @@ scenario('liman: al, sat, geliştir, onar', async ({ browser }) => {
   await sleep(500);
   check('menü açıkken zaman akmaz', (await ev(page, () => window.game.timeSec)) === t1);
   const tabs = await ev(page, () => [...document.querySelectorAll('.tab')].map((t) => t.textContent).join(','));
-  check('sekmeler: Pazar, Tersane, Gemiler, Meyhane, Onarım, Atölye, Hazine', tabs === 'Pazar,Tersane,Gemiler,Meyhane,Onarım,Atölye,Hazine', tabs);
+  check('sekmeler: Pazar, Görevler, Tersane, Gemiler, Meyhane, Onarım, Atölye, Hazine', tabs === 'Pazar,Görevler,Tersane,Gemiler,Meyhane,Onarım,Atölye,Hazine', tabs);
   check('oyuncu metninde "Faz"/"ilerideki sürüm" yok', await ev(page, () => !/Faz \d|ilerideki sürüm/.test(document.querySelector('.port-panel').textContent)));
 
   await clickText(page, '.port-body .btn', 'Al 5');
@@ -340,7 +346,7 @@ scenario('sekme değişince duraklama (devamı oyuncu başlatır)', async ({ bro
 scenario('kalite ayarları: çözünürlük ve gölge', async ({ browser }) => {
   const { page, problems } = await newPage(browser);
   await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 2 });
-  await openFresh(page);
+  await openFull(page);
   const state = () => ev(page, () => ({ ratio: window.game.renderer.getPixelRatio(), shadow: window.game.sun.sun.castShadow, saved: JSON.parse(localStorage.getItem('karaBayrak.settings') ?? '{}').quality }));
   const openSettings = () => clickText(page, '.menu-panel .btn', 'Ayarlar');
   const s0 = await state();
@@ -418,7 +424,9 @@ scenario('savaş: ateş, teslim, borda, batırma', async ({ browser }) => {
   check('borda ipucu görünür', await ev(page, () => document.querySelector('.hint').textContent.startsWith('F:')));
   await page.keyboard.press('KeyF');
   await waitSim(page, 0.3);
-  check('F: ganimetin altını alındı', (await ev(page, () => window.game.ps.gold)) === gold0 + loot.gold, `+${loot.gold}`);
+  // İlk yağma hikâyenin ilk bölümünü de bitirir: ganimete bölüm ödülü (250) eklenir
+  const got = await ev(page, () => ({ gold: window.game.ps.gold, chapter: window.game.ps.quests.chapter }));
+  check('F: ganimetin altını ve ilk bölümün ödülü alındı', got.gold === gold0 + loot.gold + 250 && got.chapter === 1, `+${loot.gold} +250, bölüm ${got.chapter}`);
   // Batırma
   await ev(page, () => {
     const g = window.game;
@@ -701,20 +709,194 @@ scenario('haritadan seyir', async ({ browser }) => {
   await page.close();
 });
 
+scenario('hikâye, ilan tahtası ve kaptan defteri', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await page.waitForFunction(() => window.game.letters.visible, { timeout: 20000 });
+  check('ilk mektup oyunu durdurmadan açılır', await ev(page, () => window.game.mode === 'playing' && /İlk Av/.test(document.querySelector('.letter').textContent)));
+  await clickText(page, '.letter .btn', 'Anlaşıldı');
+  await sleep(150);
+  check('mektup kapanınca hedef göstergesi görünür', await ev(page, () => !document.querySelector('.tracker').hidden && /İlk Av/.test(document.querySelector('.tracker').textContent)));
+  // İlan tahtası
+  await ev(page, () => { const g = window.game; g.portLock = null; g.port.open(g.islands[0]); });
+  await clickText(page, '.tab', 'Görevler');
+  const n0 = await ev(page, () => document.querySelectorAll('.grid.quests .btn').length);
+  await clickText(page, '.grid.quests .btn', 'Görevi al');
+  const q = await ev(page, () => ({ n: window.game.ps.quests.contracts.length, kind: window.game.ps.quests.contracts[0].kind, left: document.querySelectorAll('.grid.quests').length, track: window.game.ps.quests.track }));
+  check('ilan alınır, izlenir ve üstündeki görevlere geçer', n0 >= 3 && q.n === 1 && q.left === 2 && q.track !== 'story', JSON.stringify({ n0, ...q }));
+  // Emanet: varış limanına girince ödeme
+  const paid = await ev(page, () => {
+    const g = window.game;
+    g.portMenu.close();
+    const c = g.ps.quests.contracts[0];
+    if (c.kind !== 'mail') return null;
+    const gold = g.ps.gold;
+    g.port.open(g.islands.find((i) => i.id === c.to));
+    const r = { got: g.ps.gold - gold, want: c.gold, left: g.ps.quests.contracts.length, done: g.ps.quests.done };
+    g.portMenu.close();
+    g.portLock = g.islands[0].id; // gemi hâlâ Cezayir'de: menü kendiliğinden yeniden açılmasın
+    return r;
+  });
+  check('emanet varış limanında teslim olur ve ödenir', paid && paid.got === paid.want && paid.left === 0 && paid.done === 1, JSON.stringify(paid));
+  // Defter
+  await page.keyboard.press('KeyJ');
+  await page.waitForFunction(() => window.game.mode === 'journal', { timeout: 15000 });
+  const t = await ev(page, () => window.game.timeSec);
+  await sleep(300);
+  check('J kaptan defterini açar ve oyun durur', await ev(page, (t) => window.game.timeSec === t && /Bölüm 1\/10/.test(document.querySelector('.journal').textContent), t));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.game.mode === 'playing', { timeout: 15000 });
+  check('ESC defteri kapatır', true);
+  // Kayıttan sonra görevler durur
+  await ev(page, () => { const g = window.game; g.ps.quests.chapter = 2; g.ps.relics.push('yelken'); g.save(); });
+  const speed = await ev(page, () => window.game.stats.maxSpeed);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.game && document.querySelector('.menu-panel .btn'));
+  await clickText(page, '.menu-panel .btn', 'Devam Et');
+  const s = await ev(page, () => ({ ch: window.game.ps.quests.chapter, done: window.game.ps.quests.done, sp: window.game.stats.maxSpeed }));
+  check('hikâye, görev sayısı ve yadigâr kayıtla geri gelir; Venedik bezi hızlandırır', s.ch === 2 && s.done === 1 && Math.abs(s.sp / speed - 1.05) < 1e-6, JSON.stringify(s));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('kelle avı: aranan korsan denizde belirir, batırınca ödenir', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  const c = await ev(page, () => {
+    const g = window.game;
+    g.portLock = null;
+    g.port.open(g.islands[0]);
+    [...document.querySelectorAll('.tab')].find((t) => t.textContent === 'Görevler').click();
+    [...document.querySelectorAll('.grid.quests tr')].find((r) => /Kelle avı/.test(r.textContent)).querySelector('.btn').click();
+    g.portMenu.close();
+    g.portLock = g.islands[0].id;
+    return g.ps.quests.contracts[0];
+  });
+  await ev(page, (c) => {
+    const g = window.game;
+    g.arriveAt(c.x + 600, c.z, 0);
+    for (const e of g.enemies) g.removeShip(e);
+    g.enemies = [];
+    g.spawnTimer = 1e9;
+  }, c);
+  await page.waitForFunction((id) => window.game.enemies.some((e) => e.tag === id), { timeout: 15000 }, c.id);
+  const s = await ev(page, (id) => { const e = window.game.enemies.find((x) => x.tag === id); return { name: e.name, n: window.game.enemies.length, miles: window.game.quests.trackerData().miles }; }, c.id);
+  check('aranan korsan adıyla, bir tane doğar; gösterge onu izler', s.name === c.name && s.n === 1 && s.miles > 0 && s.miles < 80, JSON.stringify(s));
+  const r = await ev(page, (id) => {
+    const g = window.game;
+    const gold = g.ps.gold;
+    g.combat.sinkEnemy(g.enemies.find((e) => e.tag === id));
+    return { got: g.ps.gold - gold, left: g.ps.quests.contracts.length, done: g.ps.quests.done };
+  }, c.id);
+  check('batırınca ödül ödenir ve görev biter', r.got === c.gold && r.left === 0 && r.done === 1, JSON.stringify({ ...r, want: c.gold }));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('hazine: harita, kazı ve yadigâr', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { const g = window.game; g.ps.mapPieces = 3; });
+  await page.waitForFunction(() => window.game.ps.treasure !== null, { timeout: 15000 });
+  check('üç parça hazinenin yerini gösterir', await ev(page, () => window.game.ps.mapPieces === 0 && window.game.mapData(true).marks.some((m) => m.kind === 'treasure')));
+  await ev(page, () => { const g = window.game; const t = g.ps.treasure; g.arriveAt(t.sx, t.sz, Math.atan2(t.x - t.sx, t.z - t.sz)); for (const e of g.enemies) g.removeShip(e); g.enemies = []; g.spawnTimer = 1e9; });
+  await page.waitForFunction(() => window.game.port.questAction === 'Kaz', { timeout: 15000 });
+  check('koyda kazma ipucu çıkar', await ev(page, () => /kaz/i.test(document.querySelector('.hint').textContent)));
+  const g0 = await ev(page, () => window.game.ps.gold);
+  await page.keyboard.press('KeyF');
+  await waitSim(page, 0.2);
+  // Süre sayfanın içinde ilerletilir: sonuç bilgisayarın hızına bağlı olmasın
+  const run = (sec) => ev(page, (sec) => { for (let i = 0; i < sec * 60; i++) window.game.step(1 / 60); return { t: window.game.ps.treasure !== null, title: window.game.quests.trackerData().title }; }, sec);
+  const mid = await run(2);
+  check('kazı sürerken hazine henüz çıkmaz', mid.t && mid.title === 'Kazı sürüyor', JSON.stringify(mid));
+  await run(6);
+  const r = await ev(page, () => ({ t: window.game.ps.treasure, relics: window.game.ps.relics, gold: window.game.ps.gold, found: window.game.ps.treasuresFound }));
+  check('hazineden altın ve yadigâr çıkar', r.t === null && r.found === 1 && r.relics.length === 1 && r.gold > g0 + 500, JSON.stringify(r));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('Preveze muharebesi: müttefikler, iki hat, zafer', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => {
+    const g = window.game;
+    g.ps.quests.chapter = 9;
+    g.ps.quests.seen = 9;
+    const s = g.quests.battleSpot();
+    g.arriveAt(s.x, s.z, -Math.PI / 2);
+    for (const e of g.enemies) g.removeShip(e);
+    g.enemies = [];
+  });
+  await page.waitForFunction(() => window.game.port.questAction === 'Muharebe', { timeout: 15000 });
+  await page.keyboard.press('KeyF');
+  await waitSim(page, 0.5);
+  const b = await ev(page, () => { const q = window.game.quests.battle; return q && { allies: q.allies.map((e) => e.name), foes: q.foes.length, wave: q.wave }; });
+  check('F muharebeyi başlatır: iki reis yanında, üç düşman karşıda', b?.allies.length === 2 && b.foes === 3 && b.wave === 1, JSON.stringify(b));
+  // Müttefikler ile düşmanlar birbirine ateş eder (oyuncu ölümsüz ve hareketsiz)
+  await ev(page, () => { const g = window.game; g.god = true; for (let i = 0; i < 60 * 25; i++) g.step(1 / 60); });
+  const mid = await ev(page, () => { const q = window.game.quests.battle; return { ally: q.allies.some((e) => e.hp < e.maxHp), foe: q.foes.some((e) => e.hp < e.maxHp), nam: window.game.ps.nam, sunk: window.game.ps.stats.sunk }; });
+  check('müttefikler dövüşür; batırdıkları oyuncunun hanesine yazılmaz', mid.ally && mid.foe && mid.sunk === 0, JSON.stringify(mid));
+  const end = await ev(page, () => {
+    const g = window.game;
+    const clear = () => { for (const e of g.quests.battle.foes) if (!e.sinking) g.combat.sinkEnemy(e); };
+    clear();
+    for (let i = 0; i < 60 * 7; i++) g.step(1 / 60);
+    const wave2 = g.quests.battle && { wave: g.quests.battle.wave, names: g.quests.battle.foes.map((e) => e.name) };
+    const gold = g.ps.gold;
+    clear();
+    for (let i = 0; i < 30; i++) g.step(1 / 60);
+    return { wave2, over: g.quests.battle === null, chapter: g.ps.quests.chapter, gold: g.ps.gold - gold, relic: g.ps.relics.includes('sancak') };
+  });
+  check('ikinci hatta Andrea Doria gelir', end.wave2?.wave === 2 && end.wave2.names.includes('Andrea Doria'), JSON.stringify(end.wave2));
+  check('zafer hikâyeyi bitirir: 12.000 altın ve Barbaros\'un Sancağı', end.over && end.chapter === 10 && end.gold >= 12000 && end.relic, JSON.stringify(end));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('gece ve ses: ışıklar, müzik ayarı', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await sleep(200);
+  const look = () => ev(page, () => { const g = window.game; return { sky: g.scene.background.getHex(), sun: g.sun.sun.intensity, day: document.querySelector('.day').textContent, lantern: g.player.lantern.visible }; });
+  const day = await look();
+  await ev(page, () => { window.game.timeSec = 180 * 0.82; });
+  await sleep(250);
+  const night = await look();
+  check('gece gök kararır, fener yanar, saat simgesi ay olur', night.sky !== day.sky && night.sun < day.sun && !day.lantern && night.lantern && /🌙/.test(night.day) && /☀/.test(day.day), JSON.stringify({ day, night }));
+  await page.keyboard.press('KeyW');
+  await page.waitForFunction(() => window.game.sfx.running, { timeout: 15000 });
+  await page.waitForFunction(() => window.game.soundscape.player && window.game.soundscape.player.bus.gain.value > 0.15, { timeout: 20000 });
+  check('ilk tuştan sonra müzik başlar', true);
+  await ev(page, () => { window.game.settings.music = 0; });
+  await page.waitForFunction(() => window.game.soundscape.player.bus.gain.value < 0.02, { timeout: 20000 });
+  check('müzik ayarı 0 iken susar', true);
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
 // ------------------------------------------------------------------ çalıştırıcı
 
 const server = await startServer();
 let browser;
 try {
   browser = await launchBrowser();
-  for (const s of scenarios) {
+  for (const [i, s] of scenarios.entries()) {
     if (only && !s.name.includes(only)) continue;
+    if (picks && !picks.has(i)) continue;
+    const t0 = Date.now();
     console.log(`\n● ${s.name}`);
     try {
       await s.fn({ browser });
     } catch (err) {
       check(`${s.name}: beklenmedik hata`, false, String(err?.message ?? err).split('\n')[0]);
     }
+    console.log(`  @${i} ${((Date.now() - t0) / 1000).toFixed(1)}`);
   }
 } finally {
   await browser?.close();

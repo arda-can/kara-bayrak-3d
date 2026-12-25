@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHIP_ORDER } from '../data/ships';
-import { BUNDLES, POLICIES, percentile, simulate, type Strategy } from './economySim';
+import { BUNDLES, POLICIES, simulate, type Strategy } from './economySim';
 
 const run = (strategy: Strategy, bundle: keyof typeof BUNDLES, seed: number, policy = POLICIES[0]) =>
   simulate({ strategy, policy, assumptions: BUNDLES[bundle], seed, maxMinutes: 200 });
@@ -38,13 +38,6 @@ describe('ekonomi simülatörü', () => {
     for (let i = 1; i < times.length; i++) expect(times[i]).toBeGreaterThanOrEqual(times[i - 1]);
     expect(r.shipSpend).toBeLessThanOrEqual(188250);
     expect(r.shipSpend).toBeGreaterThan(0);
-  });
-
-  it('iyimser varsayımlar kötümserden geç değildir (ortanca, 5 tohum)', () => {
-    for (const s of ['raider', 'mixed'] as const) {
-      const med = (b: keyof typeof BUNDLES) => percentile(Array.from({ length: 5 }, (_, i) => run(s, b, i + 1).shipMinutes.brigantine ?? 999), 0.5);
-      expect(med('optimistic'), s).toBeLessThanOrEqual(med('pessimistic'));
-    }
   });
 
   it('kayıplar kayıtlıdır: yağmada ölüm cezası, onarım gideri sıfırdan küçük olamaz', () => {

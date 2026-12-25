@@ -29,6 +29,8 @@ export class Cannonball {
     readonly damage: number,
     readonly fromPlayer: boolean,
     readonly ammo: AmmoId = 'ball',
+    /** Müttefik geminin güllesi: düşmana işler, oyuncuya işlemez. */
+    readonly ally = false,
   ) {
     this.x = this.px = shot.x;
     this.y = this.py = shot.y;

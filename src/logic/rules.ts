@@ -4,6 +4,7 @@ import { dist } from './mathx';
 import { emptyCargo, type PlayerState } from './player';
 import { cargoUsed } from './economy';
 import { computeStats } from './upgrades';
+import { RELIC_FX, relicMult } from '../data/relics';
 
 /** Oyun günü (1'den başlar). 1 gün = 3 gerçek dakika. */
 export function dayOf(timeSec: number): number {
@@ -38,7 +39,7 @@ export interface DeathPenalty {
  * Yeniden doğma yeri player.lastPort'tur.
  */
 export function applyDeathPenalty(player: PlayerState): DeathPenalty {
-  const goldLost = Math.floor(player.gold * CONFIG.death.goldLossFrac);
+  const goldLost = Math.floor(player.gold * CONFIG.death.goldLossFrac * relicMult(player.relics, 'muska', RELIC_FX.deathGold));
   const cargoLost = cargoUsed(player.cargo);
   player.gold -= goldLost;
   player.cargo = emptyCargo();
@@ -54,7 +55,7 @@ export function applyDeathPenalty(player: PlayerState): DeathPenalty {
  * Altın yetmezse ödenemeyen adamların yarısı gemiyi terk eder.
  */
 export function payWages(player: PlayerState, days = 1): { paid: number; deserted: number } {
-  const due = Math.ceil(player.crew * CONFIG.crew.wagePerDay * days);
+  const due = Math.ceil(player.crew * CONFIG.crew.wagePerDay * days * relicMult(player.relics, 'kazan', RELIC_FX.wageMult));
   if (due <= 0) return { paid: 0, deserted: 0 };
   if (player.gold >= due) {
     player.gold -= due;

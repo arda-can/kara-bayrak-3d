@@ -15,7 +15,8 @@
     "perf": "node e2e/perf.mjs",
     "sim": "tsx scripts/sim-economy.ts",
     "bot": "node e2e/bot.mjs",
-    "e2e:mobile": "node e2e/mobile.mjs"
+    "e2e:mobile": "node e2e/mobile.mjs",
+    "e2e:all": "node e2e/parallel.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

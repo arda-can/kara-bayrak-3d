@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MOBILE } from '../render/quality';
 import { GRID_H, GRID_W, HALF_H, HALF_W, WORLD_H, WORLD_W } from './geo';
 import { rawSdf } from './land';
+import type { Daylight } from './daylight';
 
 /**
  * Dalga tanımları hem shader'da hem de gemilerin yalpalaması için CPU tarafında
@@ -64,6 +65,47 @@ const SUN_DIR = new THREE.Vector3(-230, 300, 70).normalize();
  * (Fresnel), güneş parıltısı, dalga tepesi köpüğü ve kıyı köpüğü. Telefonda Phong'a göre
  * belirgin şekilde hızlı (Mali-G57: 39 → ~55 kare/sn).
  */
+/** Döşenebilen yumuşak gürültü (tek kanal, 128²): dalga köpüğünü doğal lekelere böler. 0..1'e yayılır. */
+function foamNoise(): THREE.DataTexture {
+  const N = 128;
+  const acc = new Float32Array(N * N);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [cells, amp] of [[8, 0.5], [16, 0.3], [32, 0.2]] as const) {
+    const g = Float32Array.from({ length: cells * cells }, rnd);
+    const s = cells / N;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const gx = x * s;
+        const gy = y * s;
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const u = gx - x0;
+        const v = gy - y0;
+        const su = u * u * (3 - 2 * u);
+        const sv = v * v * (3 - 2 * v);
+        const at = (a: number, b: number) => g[(b % cells) * cells + (a % cells)];
+        const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * su;
+        const bot = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * su;
+        acc[y * N + x] += (top + (bot - top) * sv) * amp;
+      }
+    }
+  }
+  let lo = 1;
+  let hi = 0;
+  for (const v of acc) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  const tex = new THREE.DataTexture(Uint8Array.from(acc, (v) => ((v - lo) / (hi - lo)) * 255), N, N, THREE.RedFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class Ocean {
   readonly mesh: THREE.Mesh;
   private readonly uniforms = {
@@ -73,8 +115,11 @@ export class Ocean {
     uDeep: { value: new THREE.Color(0x0b4f8c) },
     uShallow: { value: new THREE.Color(0x35d0c2) },
     uSky: { value: new THREE.Color(0xbfe3f7) },
-    uSunDir: { value: SUN_DIR },
+    uSunDir: { value: SUN_DIR.clone() },
     uSunCol: { value: new THREE.Color(0xfff0c8) },
+    /** Gece denizi kendi rengine doğru koyulaşır; köpük de parlamaz. */
+    uFoam: { value: new THREE.Color(0xecf8ff) },
+    uNoise: { value: foamNoise() },
   };
 
   constructor() {
@@ -126,6 +171,8 @@ uniform vec3 uShallow;
 uniform vec3 uSky;
 uniform vec3 uSunDir;
 uniform vec3 uSunCol;
+uniform vec3 uFoam;
+uniform sampler2D uNoise;
 varying vec2 vWorldXZ;
 varying float vWaveH;
 varying vec2 vSlope;`,
@@ -158,19 +205,35 @@ col = mix(col, uSky, clamp(fres, 0.0, 1.0) * 0.55);
 vec3 R = reflect(-uSunDir, N);
 col += uSunCol * pow(max(dot(R, V), 0.0), 140.0) * 0.45;
 // Dalga tepesinde köpük
-float crest = smoothstep(1.15, 1.9, vWaveH + r1 * 1.5);
-col = mix(col, vec3(0.93, 0.97, 1.0), crest * 0.45);
+// Tepe köpüğü gürültü dokusuyla parçalanır: kameraya yakın dalgada kocaman bulanık beyaz leke olmasın
+float n = texture2D(uNoise, p * 0.0135 + vec2(0.012, -0.008) * uTime).r * 0.6 + texture2D(uNoise, p.yx * 0.041 - vec2(0.009, 0.013) * uTime).r * 0.4;
+float crest = smoothstep(1.1, 1.95, vWaveH + r1 * 1.5);
+crest *= mix(0.4, smoothstep(0.66 - 0.16 * crest, 0.78 - 0.1 * crest, n), near);
+col = mix(col, uFoam, crest * 0.6);
 // Kıyıya vuran köpük kuşağı; dalga gibi içe-dışa nefes alır
 float edge = shore + 2.0 * sin(uTime * 0.9 + shore * 0.35);
 float foam = smoothstep(-14.0, -2.0, -abs(edge - 8.0)) * (1.0 - smoothstep(10.0, 18.0, shore));
 foam += (1.0 - smoothstep(-6.0, 3.0, shore)) * 0.6;
-col = mix(col, vec3(0.92, 0.98, 1.0), clamp(foam, 0.0, 1.0) * 0.55);
+col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.55);
 diffuseColor.rgb = col;`,
         );
     };
 
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
+  }
+
+  /** Günün saatine göre deniz renkleri ve ışık yönü. */
+  applyLight(d: Daylight, dir: THREE.Vector3): void {
+    const u = this.uniforms;
+    u.uDeep.value.setRGB(d.seaDeep[0], d.seaDeep[1], d.seaDeep[2], THREE.SRGBColorSpace);
+    u.uShallow.value.setRGB(d.seaShallow[0], d.seaShallow[1], d.seaShallow[2], THREE.SRGBColorSpace);
+    u.uSky.value.setRGB(d.seaSky[0], d.seaSky[1], d.seaSky[2], THREE.SRGBColorSpace);
+    u.uSunCol.value.setRGB(d.glint[0], d.glint[1], d.glint[2], THREE.SRGBColorSpace);
+    // Köpük gündüz beyaz, gece ay ışığında soluk mavi
+    const f = 1 - d.lamp * 0.62;
+    u.uFoam.value.setRGB(0.93 * f, 0.97 * f, f, THREE.SRGBColorSpace);
+    u.uSunDir.value.copy(dir);
   }
 
   /** Okyanus ızgarası kamerayı takip eder; hücreye yuvarlandığı için dalgalar dünyada sabit kalır. */

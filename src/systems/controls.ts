@@ -23,6 +23,10 @@ export class Controls {
           g.bigMap.show(g.mapData(true));
           break;
         }
+        if (inp.wasPressed('KeyJ')) {
+          g.openJournal();
+          break;
+        }
         if (inp.wasPressed('KeyW')) pl.kin.sail = changeSail(pl.kin.sail, 1);
         if (inp.wasPressed('KeyS')) pl.kin.sail = changeSail(pl.kin.sail, -1);
         if (inp.wasPressed('KeyR')) {
@@ -32,6 +36,7 @@ export class Controls {
         }
         if (inp.wasPressed('KeyF')) {
           if (g.port.boardTarget) g.combat.board(g.port.boardTarget);
+          else if (g.port.questAction) g.quests.act();
           else if (g.port.raidTarget) g.coast.startRaid(g.port.raidTarget);
           else if (g.port.reopenPort) g.port.open(g.port.reopenPort);
         }
@@ -48,6 +53,9 @@ export class Controls {
           g.bigMap.hide();
           g.mode = 'playing';
         }
+        break;
+      case 'journal':
+        if (inp.wasPressed('Escape') || inp.wasPressed('KeyJ')) g.closeJournal();
         break;
       case 'port':
         if (inp.wasPressed('Escape')) g.portMenu.close();

@@ -4,6 +4,8 @@ import { button, el } from './dom';
 export interface Settings {
   /** Ses seviyesi (0-1): top, isabet ve su sesleri. */
   volume: number;
+  /** Müzik seviyesi (0-1). */
+  music: number;
   /** Fare tekerleği yakınlaştırma hassasiyeti. */
   cameraSensitivity: number;
   /** Grafik kalitesi: çözünürlük ve gölge. */
@@ -11,13 +13,14 @@ export interface Settings {
 }
 
 const SETTINGS_KEY = 'karaBayrak.settings';
-export const DEFAULT_SETTINGS: Settings = { volume: 0.7, cameraSensitivity: 1, quality: { ...DEFAULT_QUALITY } };
+export const DEFAULT_SETTINGS: Settings = { volume: 0.7, music: 0.4, cameraSensitivity: 1, quality: { ...DEFAULT_QUALITY } };
 
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
     return {
       volume: typeof raw.volume === 'number' ? Math.min(1, Math.max(0, raw.volume)) : DEFAULT_SETTINGS.volume,
+      music: typeof raw.music === 'number' ? Math.min(1, Math.max(0, raw.music)) : DEFAULT_SETTINGS.music,
       cameraSensitivity:
         typeof raw.cameraSensitivity === 'number' ? Math.min(3, Math.max(0.2, raw.cameraSensitivity)) : DEFAULT_SETTINGS.cameraSensitivity,
       quality: parseQuality(raw.quality),
@@ -139,7 +142,7 @@ export class Menus {
       cont.disabled = !this.api.hasSave();
       button('Yeni Oyun', () => (this.api.hasSave() ? this.show('confirmNew') : this.api.newGame()), 'btn big primary', p);
       button('Ayarlar', () => this.show('settings'), 'btn big', p);
-      el('div', 'controls hide-touch', `W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita · ESC duraklat${this.api.debug ? ' · F1 hata ayıklama' : ''}`, p);
+      el('div', 'controls hide-touch', `W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita · J defter · ESC duraklat${this.api.debug ? ' · F1 hata ayıklama' : ''}`, p);
     } else if (screen === 'pause') {
       this.back = 'pause';
       el('h1', 'title small', 'Duraklatıldı', p);
@@ -148,7 +151,7 @@ export class Menus {
       button('Kaydet', () => this.api.saveNow(), 'btn big', p);
       button('Ayarlar', () => this.show('settings'), 'btn big', p);
       button('Ana Menü', () => this.api.toMainMenu(), 'btn big', p);
-      el('div', 'controls hide-touch', 'W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita', p);
+      el('div', 'controls hide-touch', 'W/S yelken · A/D dümen · Q/E borda ateşi · F borda / liman · M harita · J defter', p);
     } else if (screen === 'confirmNew') {
       el('h1', 'title small', 'Yeni Oyun', p);
       el('div', 'subtitle', 'Mevcut kayıt silinecek. Emin misin?', p);
@@ -180,6 +183,7 @@ export class Menus {
       };
       // Bırakınca örnek bir top sesi çalar: seviye hemen duyulsun
       slider('Ses seviyesi', 0, 1, 0.05, s.volume, (v) => (s.volume = v), (v) => (v > 0 ? `%${Math.round(v * 100)}` : 'Kapalı')).addEventListener('change', () => this.api.previewSound());
+      slider('Müzik', 0, 1, 0.05, s.music, (v) => (s.music = v), (v) => (v > 0 ? `%${Math.round(v * 100)}` : 'Kapalı'));
       slider('Yakınlaştırma hassasiyeti', 0.2, 3, 0.1, s.cameraSensitivity, (v) => (s.cameraSensitivity = v), (v) => `x${v.toFixed(1)}`);
       // Grafik: çözünürlük (otomatik = piksel bütçesi) ve gölge. Anında uygulanır.
       const choice = <T extends string | number | boolean>(label: string, hint: string, options: readonly [T, string][], current: T, pick: (v: T) => void) => {

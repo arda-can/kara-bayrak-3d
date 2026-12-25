@@ -74,7 +74,7 @@ export class SpawnSystem {
     const g = this.g;
     const lv = namLevel(g.ps.nam);
     for (const e of g.enemies) {
-      if (!e.owner || !e.category || e.sinking || e.ai === 'surrendered' || e.ai === 'released') continue;
+      if (!e.owner || !e.category || e.tag || e.ally || e.battle || e.sinking || e.ai === 'surrendered' || e.ai === 'released') continue;
       e.behavior = behaviorFor(e.category, e.owner, g.ps.rel, g.ps.group, lv);
     }
   }
@@ -111,6 +111,7 @@ export class SpawnSystem {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = 2.5;
+    if (g.quests.battle) return; // muharebeye rastgele trafik karışmasın
     const active = g.enemies.filter((e) => !e.sinking);
     const p = g.player.kin;
     const nearby = active.filter((e) => e.ai !== 'released' && e.ai !== 'surrendered'
@@ -120,7 +121,7 @@ export class SpawnSystem {
       this.spawnRandomEnemy(CONFIG.spawn.minPlayerDist, nearby < CONFIG.spawn.nearbyEnemies ? CONFIG.spawn.nearbyRange : Infinity);
     } else if (nearby < CONFIG.spawn.nearbyEnemies) {
       // Görüş ve mini harita dışındaki dokunulmamış trafiği yeni bölgeye dağıt.
-      const far = active.filter((e) => e.ai === 'wander' && !e.provoked && e.hp === e.maxHp
+      const far = active.filter((e) => e.ai === 'wander' && !e.tag && !e.ally && !e.provoked && e.hp === e.maxHp
         && dist(p.x, p.z, e.kin.x, e.kin.z) > CONFIG.spawn.recycleDist)
         .sort((a, b) => dist(p.x, p.z, b.kin.x, b.kin.z) - dist(p.x, p.z, a.kin.x, a.kin.z))[0];
       if (far && this.spawnRandomEnemy(CONFIG.spawn.minPlayerDist, CONFIG.spawn.nearbyRange)) {

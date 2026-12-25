@@ -32,6 +32,7 @@ export interface HudData {
   cargoCap: number;
   sail: number;
   day: number;
+  night: boolean;
   windDir: number;
   /** Geminin yönü (rüzgâr okunu ve kuzeyi ekrana göre döndürmek için). */
   heading: number;
@@ -137,7 +138,7 @@ export class Hud {
 
   update(d: HudData): void {
     this.text(this.gold, fmt(d.gold));
-    this.text(this.day, `Gün ${d.day}`);
+    this.text(this.day, `Gün ${d.day} ${d.night ? '🌙' : '☀️'}`);
 
     const hpFrac = d.maxHp > 0 ? d.hp / d.maxHp : 0;
     this.hpFill.style.width = `${Math.max(0, Math.min(1, hpFrac)) * 100}%`;

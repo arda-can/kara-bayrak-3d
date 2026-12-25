@@ -7,6 +7,9 @@ import { STARTING_ISLAND } from '../data/islands';
 import { SHIPS, STARTING_SHIP } from '../data/ships';
 import type { AmmoId, GoodId, IslandId, ShipId, UpgradeId } from '../data/types';
 import { UPGRADE_IDS } from '../data/upgrades';
+import type { RelicId } from '../data/relics';
+import { newQuestLog, type QuestLog } from './quests';
+import type { Treasure } from './treasure';
 
 export interface PlayerState {
   shipId: ShipId;
@@ -36,6 +39,13 @@ export interface PlayerState {
   raids: RaidMemory;
   /** Limanlardaki atölyeler (yatırımlar). */
   holdings: Holdings;
+  /** Hikâye ve alınmış ilanlar. */
+  quests: QuestLog;
+  /** Haritası tamamlanmış, henüz kazılmamış hazine. */
+  treasure: Treasure | null;
+  /** Bulunan yadigârlar (kalıcı küçük üstünlükler). */
+  relics: RelicId[];
+  treasuresFound: number;
 }
 
 export function emptyCargo(): Record<GoodId, number> {
@@ -67,5 +77,9 @@ export function createNewPlayer(): PlayerState {
     group: null,
     raids: { raided: {}, silenced: {} },
     holdings: {},
+    quests: newQuestLog(),
+    treasure: null,
+    relics: [],
+    treasuresFound: 0,
   };
 }

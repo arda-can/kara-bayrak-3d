@@ -8,6 +8,7 @@ import { BEACH_W, coastDist, terrainHeight } from './land';
 import * as M from './medDecor';
 import { flagTexture } from '../render/flags';
 import { portOwner } from '../logic/relations';
+import { releaseLamp, townLamps } from '../render/lamps';
 import { TOWN_RADIUS, townCenter, townSize, type TownSize } from './townPlan';
 
 export { townSize, type TownSize } from './townPlan';
@@ -201,6 +202,16 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
     else M.roofHouse(b, rng, lx, s2.h, lz, yaw, pick(rng, walls), pick(rng, roofs), tall);
   }
 
+  // --- Gece ışıkları: her evin duvar dibinde bir pencere/fener (şehir başına tek çizim)
+  const lamps: number[] = [];
+  for (let i = 0; i < houses.length; i++) {
+    // Büyük şehirde evlerin yarısı: ışıklar tek bir parıltıya karışmasın
+    if (size === 'city' && i % 2 === 1) continue;
+    const a = (hashString(`${def.id}${i}`) % 628) / 100;
+    const r = 6.5 * S.s * HOUSE_SCALE;
+    lamps.push(houses[i].x - cx + Math.sin(a) * r, houses[i].h + 4.5, houses[i].z - cz + Math.cos(a) * r);
+  }
+
   // --- Ağaçlar (bahçeler)
   const trees = yield* spots(cx, cz, rng, size === 'city' ? 40 : size === 'large' ? 26 : 14, S.r * 1.1, { gap: 7, avoid, minCoast: 8, slope: 9, maxH: 90 });
   for (const t of trees) {
@@ -317,6 +328,7 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
       const [fx1, fz1] = L(fx, fz);
       M.quay(b, mx1, mz1, fx1, fz1, 10);
       M.lighthouse(b, fx1, 3, fz1);
+      for (let k = 0; k < 4; k++) lamps.push(fx1 + Math.sin((k * Math.PI) / 2) * 3, 31, fz1 + Math.cos((k * Math.PI) / 2) * 3);
     }
   }
   if (def.services.shipyard) {
@@ -367,6 +379,7 @@ export function* townSteps(def: IslandDef): Generator<void, THREE.Group, void> {
     }
   }
 
+  if (lamps.length > 0) group.add(townLamps(lamps));
   if (b.count === 0) return group;
   yield;
   const mesh = b.build(townMaterial);
@@ -411,6 +424,7 @@ export class TownRenderer {
           this.group.remove(have);
           have.traverse((o) => {
             const m = o as THREE.Mesh;
+            if (m.userData.lamp) releaseLamp(m);
             if (m.userData.flag) (m.material as THREE.Material).dispose();
             else m.geometry?.dispose();
           });

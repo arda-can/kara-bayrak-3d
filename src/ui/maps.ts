@@ -12,6 +12,57 @@ export interface MapData {
   enemies: { x: number; z: number; faction: Faction; surrendered: boolean }[];
   crates: { x: number; z: number }[];
   windDir: number;
+  /** Görev ve hazine işaretleri. */
+  marks: MapMark[];
+}
+
+export interface MapMark {
+  x: number;
+  z: number;
+  kind: 'story' | 'contract' | 'treasure';
+  /** Ekranda izlenen hedef: vurgulu çizilir, mini haritada kenarda da görünür. */
+  tracked: boolean;
+}
+
+/** Görev işareti: hazine kırmızı çarpı, hikâye altın flama, ilan küçük altın baklava. */
+function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number, m: MapMark, r: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  if (m.tracked) {
+    ctx.strokeStyle = 'rgba(255, 210, 63, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (m.kind === 'treasure') {
+    for (const [c, w] of [['#fff3d0', r * 0.95], ['#c0261c', r * 0.55]] as const) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8, -r * 0.8);
+      ctx.lineTo(r * 0.8, r * 0.8);
+      ctx.moveTo(r * 0.8, -r * 0.8);
+      ctx.lineTo(-r * 0.8, r * 0.8);
+      ctx.stroke();
+    }
+  } else {
+    const k = m.kind === 'story' ? 1.1 : 0.85;
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = '#2c1d0e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * k);
+    ctx.lineTo(r * k, 0);
+    ctx.lineTo(0, r * k);
+    ctx.lineTo(-r * k, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 const FACTION_COLOR: Record<Faction, string> = {
@@ -260,6 +311,8 @@ function drawMap(ctx: CanvasRenderingContext2D, size: number, d: MapData, big: b
     ctx.stroke();
   }
 
+  for (const m of d.marks) drawMark(ctx, mx(m.x), mz(m.z), m, big ? 7 : 4);
+
   // Oyuncu oku
   ctx.save();
   ctx.translate(mx(d.player.x), mz(d.player.z));
@@ -373,6 +426,19 @@ function drawMini(ctx: CanvasRenderingContext2D, size: number, d: MapData, range
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 1;
     ctx.stroke();
+  }
+  // Görev işaretleri; izlenen hedef alan dışındaysa kenarda yönünü gösterir
+  for (const m of d.marks) {
+    let x = X(m.x);
+    let y = Z(m.z);
+    const r = Math.hypot(x, y);
+    const max = c - 13;
+    if (r > max) {
+      if (!m.tracked) continue;
+      x *= max / r;
+      y *= max / r;
+    }
+    drawMark(ctx, x, y, m, 5);
   }
   ctx.restore();
 

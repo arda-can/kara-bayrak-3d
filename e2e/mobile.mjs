@@ -127,6 +127,14 @@ try {
     return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1;
   });
   check(fits, 'liman menüsü ekrana sığar');
+  // Sekmeler ve "Denize Açıl" dar ekranda da görünür ve panelin içinde kalır
+  const chrome = await page.evaluate(() => {
+    const p = document.querySelector('.port-panel').getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('.port-panel .tab')].map((t) => t.getBoundingClientRect());
+    const foot = document.querySelector('.port-foot .btn').getBoundingClientRect();
+    return { tabH: Math.min(...tabs.map((r) => r.height)), lastTab: Math.max(...tabs.map((r) => r.right)) <= p.right, foot: foot.bottom <= p.bottom && foot.height > 20 };
+  });
+  check(chrome.tabH >= 24 && chrome.lastTab && chrome.foot, 'liman sekmeleri ve Denize Açıl düğmesi tam görünür', JSON.stringify(chrome));
   await page.screenshot({ path: path.join(OUT, 'mobile-port.png') });
   await page.evaluate(() => window.game.portMenu.close());
 

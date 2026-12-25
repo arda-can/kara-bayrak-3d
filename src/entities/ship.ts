@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { CONFIG } from '../data/config';
 import type { EnemyBehavior, EnemyDef } from '../data/enemies';
 import type { OwnerId } from '../data/factions';
@@ -11,6 +12,7 @@ import type { Handling, Kinematics } from '../logic/sailing';
 import { flagTexture } from '../render/flags';
 import { WHITE_FLAG, buildShipModel, type ShipModelSpec, type ShipView } from '../render/shipModel';
 import { waveHeight } from '../world/ocean';
+import { releaseLamp, shipLantern } from '../render/lamps';
 
 export interface ShipOptions {
   faction: Faction;
@@ -55,6 +57,8 @@ export class Ship {
   readonly width: number;
   readonly faction: Faction;
   readonly view: ShipView;
+  /** Kıç feneri (gece yanar). */
+  private readonly lantern: THREE.Sprite;
   /** Batış animasyonu süresi; batmıyorsa -1. */
   sinkT = -1;
   private roll = 0;
@@ -79,7 +83,15 @@ export class Ship {
     this.width = o.spec.width;
     this.faction = o.faction;
     this.view = buildShipModel(o.spec, o.faction);
+    this.lantern = shipLantern(this.length, this.view.deckY + this.length * 0.17);
+    this.view.tilt.add(this.lantern);
     this.savePrev();
+  }
+
+  /** Sahneden kaldırılınca model ve fener bırakılır. */
+  dispose(): void {
+    releaseLamp(this.lantern);
+    this.view.dispose();
   }
 
   get sinking(): boolean {
@@ -198,6 +210,12 @@ export class Enemy extends Ship {
   /** Geminin sahibi (devlet veya korsan grubu). */
   owner: OwnerId | null = null;
   category: 'merchant' | 'navy' | 'corsair' | null = null;
+  /** Görev gemisi etiketi (aranan korsan vb.): rastgele trafikle karışmaz, yerinden dağıtılmaz. */
+  tag: string | null = null;
+  /** Muharebede oyuncunun yanında savaşır. */
+  ally = false;
+  /** Muharebenin düşman gemisi. */
+  battle = false;
   /** Bu gemi için geçerli davranış (sahibine ve ilişkilere göre). */
   behavior: EnemyBehavior;
   /** Ekranda görünen ad: "Venedik Ticaret Kalyonu". */

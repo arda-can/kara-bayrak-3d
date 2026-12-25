@@ -21,6 +21,8 @@ import { INVEST_REL, MAX_PER_PORT, WORKSHOPS, storageCap, type WorkshopKind } fr
 import { buildFail, buildWorkshop, collect, demandPorts, holdingsAt, investBlock, kindsAt, producing, sellStock, type Holding } from '../logic/workshops';
 import { ISLANDS } from '../data/islands';
 import type { NoteKind } from './hud';
+import { BOARD_DAYS, MAX_CONTRACTS, acceptContract, canDeliver, contractText, contractTitle, currentChapter, deliver, goalText, offersFor, type Contract } from '../logic/quests';
+import { rewardText } from './journal';
 
 export interface PortApi {
   player(): PlayerState;
@@ -40,13 +42,17 @@ export interface PortApi {
   spent(kind: 'trade' | 'repair' | 'upgrade' | 'ship', gold: number): void;
   /** Altın paketi satın al (mağaza sağlayıcısı üzerinden). */
   buyGold(packId: string): Promise<BuyResult>;
+  /** Görev defteri değişti (ilan alındı). */
+  questsChanged(): void;
+  /** Tedarik teslim edildi: ödülü öde. */
+  questPaid(c: Contract): void;
 }
 
 
-type Tab = 'market' | 'shipyard' | 'ships' | 'tavern' | 'repair' | 'invest' | 'gold';
-const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım', invest: 'Atölye', gold: 'Hazine' };
+type Tab = 'market' | 'quests' | 'shipyard' | 'ships' | 'tavern' | 'repair' | 'invest' | 'gold';
+const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', quests: 'Görevler', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım', invest: 'Atölye', gold: 'Hazine' };
 /** Sekme simgeleri (CSS ::before ile; metin değişmez). */
-const TAB_ICONS: Record<Tab, string> = { market: '⚖', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨', invest: '🏭', gold: '💰' };
+const TAB_ICONS: Record<Tab, string> = { market: '⚖', quests: '📌', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨', invest: '🏭', gold: '💰' };
 
 /** Liman menüsü: Pazar, Tersane, Meyhane (adaya göre) ve Onarım sekmeleri. */
 export class PortMenu {
@@ -92,6 +98,8 @@ export class PortMenu {
     document.body.classList.add('in-port');
     const avail = this.availableTabs();
     this.tab = avail[0];
+    // Teslim edilecek mal hazırsa doğrudan ilan tahtası açılır
+    if (this.api.player().quests.contracts.some((c) => canDeliver(this.api.player(), c, island.id))) this.tab = 'quests';
     this.root.hidden = false;
     this.render();
   }
@@ -108,6 +116,7 @@ export class PortMenu {
     const s = this.island!.services;
     const tabs: Tab[] = [];
     if (s.market) tabs.push('market');
+    tabs.push('quests');
     if (s.shipyard) tabs.push('shipyard');
     if (s.shipSales && s.shipSales.length > 0) tabs.push('ships');
     // Her limanda adam bulunur; meyhanesi olmayan küçük limanlarda daha pahalı
@@ -137,11 +146,13 @@ export class PortMenu {
         this.render();
       }, `tab${t === this.tab ? ' active' : ''}`);
       b.dataset.icon = TAB_ICONS[t];
+      if (t === 'quests' && this.offers(isl, p).length > 0) b.classList.add('has-new');
       this.tabs.appendChild(b);
     }
 
     this.body.replaceChildren();
     if (this.tab === 'market') this.renderMarket(isl, p, stats.cargo);
+    else if (this.tab === 'quests') this.renderQuests(isl, p);
     else if (this.tab === 'shipyard') this.renderShipyard(isl, p);
     else if (this.tab === 'ships') this.renderShips(isl, p);
     else if (this.tab === 'tavern') this.renderTavern(isl, p, stats.crew);
@@ -234,6 +245,56 @@ export class PortMenu {
       el('td', 'dim', 'Bu limanda alıcısı yok', tr).colSpan = 4;
     }
     el('div', 'dim note-line', 'Fiyatlar her gün ±%20 dalgalanır. Bir malı çok satarsan burada fiyatı geçici olarak düşer.', this.body);
+  }
+
+  private offers(isl: IslandDef, p: PlayerState): Contract[] {
+    return offersFor(isl, this.api.day(), p, ISLANDS);
+  }
+
+  /** İlan tahtası: eldeki görevler (teslim edilebilenler) ve bu limanın ilanları. */
+  private renderQuests(isl: IslandDef, p: PlayerState): void {
+    const q = p.quests;
+    const ch = currentChapter(q);
+    if (ch) el('div', 'ship-line', `⚑ ${ch.title}: ${goalText(p, ch.goal, q.count)}`, this.body);
+
+    if (q.contracts.length > 0) {
+      el('h3', 'sec-title', `Üstündeki görevler (${q.contracts.length}/${MAX_CONTRACTS})`, this.body);
+      const t = el('table', 'grid quests', undefined, this.body);
+      for (const c of q.contracts) {
+        const td = this.questRow(t, c, p);
+        if (c.kind !== 'supply' || c.from !== isl.id) continue;
+        const b = button('Teslim et', () => this.act(() => {
+          if (deliver(p, c, isl.id)) this.api.questPaid(c);
+        }), 'btn small primary', td);
+        b.disabled = !canDeliver(p, c, isl.id);
+      }
+    }
+
+    el('h3', 'sec-title', `${isl.name} ilan tahtası`, this.body);
+    const offers = this.offers(isl, p);
+    const full = q.contracts.length >= MAX_CONTRACTS;
+    if (offers.length === 0) el('div', 'dim', 'Tahtada yeni ilan kalmadı.', this.body);
+    const t = el('table', 'grid quests', undefined, this.body);
+    for (const c of offers) {
+      const td = this.questRow(t, c, p);
+      const b = button('Görevi al', () => this.act(() => {
+        if (acceptContract(p, c) !== null) return;
+        this.api.notify(`Görev alındı: ${contractTitle(c)}`, 'good');
+        this.api.questsChanged();
+      }), 'btn small', td);
+      b.disabled = full;
+    }
+    el('div', 'dim note-line', `${full ? `Aynı anda en çok ${MAX_CONTRACTS} görev alınır. ` : ''}İlanlar ${BOARD_DAYS} günde bir yenilenir. Görevlerin süresi yok; vazgeçersen Kaptan Defteri'nden bırakabilirsin.`, this.body);
+  }
+
+  /** Görev satırı; düğmelerin konacağı hücreyi döndürür. */
+  private questRow(t: HTMLElement, c: Contract, p: PlayerState): HTMLElement {
+    const tr = el('tr', undefined, undefined, t);
+    const info = el('td', undefined, undefined, tr);
+    el('b', undefined, contractTitle(c), info);
+    el('div', 'dim', contractText(c, p), info);
+    el('div', 'ws-demand', rewardText(c), info);
+    return el('td', 'actions', undefined, tr);
   }
 
   private renderShipyard(isl: IslandDef, p: PlayerState): void {

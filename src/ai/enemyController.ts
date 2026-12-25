@@ -19,6 +19,8 @@ export interface AiWorld {
   onSurrender(e: Enemy): void;
   /** Tüccarlar oyuncudan korkuyor mu (Nam seviyesine bağlı). */
   merchantFear?: boolean;
+  /** Görüş çarpanı (gece düşman seni geç fark eder). */
+  visibility?: number;
 }
 
 /** Karadan ve harita kenarından kaçınacak şekilde istenen yönü düzeltir (ileriye bakan sondalar). */
@@ -69,7 +71,7 @@ export function updateEnemy(e: Enemy, w: AiWorld): void {
     maxCrew: e.maxCrew,
     provoked: e.provoked,
     playerAlive: w.playerAlive,
-    detectRange: e.def.detectRange,
+    detectRange: e.def.detectRange * (e.tag ? 1 : (w.visibility ?? 1)),
     loseRange: e.def.loseRange,
     alertTime: CONFIG.ai.alertTime,
     fearsPlayer: w.merchantFear,
