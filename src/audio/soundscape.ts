@@ -8,6 +8,9 @@ export interface SoundScene {
   night: boolean;
   /** Geminin hızı / azami hızı (0..1): su sesi. */
   speed: number;
+  /** Yağmur ve fırtına şiddeti (0..1). */
+  rain: number;
+  storm: number;
   /** Duraklatma, harita, defter: her şey kısılır. */
   quiet: boolean;
 }
@@ -24,7 +27,7 @@ export class Soundscape {
   private readonly composer = new Composer(mulberry32((Date.now() ^ 0x51ed27) >>> 0));
   /** Sıradaki ölçünün başlayacağı an (ses saatiyle). */
   private nextAt = 0;
-  private sea: { out: GainNode; hiss: GainNode } | null = null;
+  private sea: { out: GainNode; hiss: GainNode; rain: GainNode; wind: GainNode } | null = null;
   private timer = 0;
 
   constructor(
@@ -45,7 +48,7 @@ export class Soundscape {
   }
 
   /** Deniz: süzülmüş gürültünün üstünde yavaş kabaran dalga; hızlanınca su sesi eklenir. */
-  private buildSea(ctx: AudioContext, dest: AudioNode, noise: AudioBuffer): { out: GainNode; hiss: GainNode } {
+  private buildSea(ctx: AudioContext, dest: AudioNode, noise: AudioBuffer): { out: GainNode; hiss: GainNode; rain: GainNode; wind: GainNode } {
     const out = ctx.createGain();
     out.gain.value = 0;
     out.connect(dest);
@@ -75,8 +78,28 @@ export class Soundscape {
     const hiss = ctx.createGain();
     hiss.gain.value = 0;
     src.connect(band).connect(hiss).connect(out);
+    // Yağmur: ince hışırtı. Rüzgâr: dar bantta yavaşça inip çıkan uğultu
+    const high = ctx.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = 2400;
+    const rain = ctx.createGain();
+    rain.gain.value = 0;
+    src.connect(high).connect(rain).connect(out);
+    const howl = ctx.createBiquadFilter();
+    howl.type = 'bandpass';
+    howl.frequency.value = 460;
+    howl.Q.value = 5;
+    const gust = ctx.createOscillator();
+    gust.frequency.value = 0.13;
+    const gustAmt = ctx.createGain();
+    gustAmt.gain.value = 170;
+    gust.connect(gustAmt).connect(howl.frequency);
+    gust.start();
+    const wind = ctx.createGain();
+    wind.gain.value = 0;
+    src.connect(howl).connect(wind).connect(out);
     src.start();
-    return { out, hiss };
+    return { out, hiss, rain, wind };
   }
 
   frame(dt: number, s: SoundScene): void {
@@ -90,6 +113,8 @@ export class Soundscape {
     const hush = s.quiet ? 0.35 : 1;
     this.sea.out.gain.setTargetAtTime(volume * 0.16 * hush * (s.mood === 'port' ? 0.7 : 1), t, 0.5);
     this.sea.hiss.gain.setTargetAtTime(s.quiet ? 0 : Math.min(1, s.speed) * 0.22, t, 0.6);
+    this.sea.rain.gain.setTargetAtTime(s.rain * 0.3, t, 0.8);
+    this.sea.wind.gain.setTargetAtTime(s.storm * 1.1, t, 1.2);
     this.player.bus.gain.setTargetAtTime(music * hush, t, 0.35);
 
     const c = this.composer;

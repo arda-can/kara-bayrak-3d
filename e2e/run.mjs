@@ -600,6 +600,8 @@ scenario('mühimmat ve barut', async ({ browser }) => {
   check('zincirli salvo barut harcar', a.powder === 0 && a.chain > 0, JSON.stringify(a));
   await ev(page, () => { const p = window.game.player; p.reload.starboard = 0; window.game.combat.fire(p, 'starboard', 0, true); });
   check('barut bitince gülleye geçer', await ev(page, () => window.game.ps.ammo === 'ball'));
+  await sleep(300);
+  check('düz gülle seçiliyken gösterge barut yazmaz (gülle barut harcamaz)', await ev(page, () => { const t = document.querySelector('.crew-row .ammo').textContent; return /Gülle/.test(t) && !/Barut/.test(t); }));
   check('nam satırı görünür', await ev(page, () => /Nam 1/.test(document.querySelector('.hud .stars')?.textContent ?? '')));
   check('konsol temiz', problems.length === 0, problems.join(' | '));
   await page.close();
@@ -876,6 +878,147 @@ scenario('gece ve ses: ışıklar, müzik ayarı', async ({ browser }) => {
   await ev(page, () => { window.game.settings.music = 0; });
   await page.waitForFunction(() => window.game.soundscape.player.bus.gain.value < 0.02, { timeout: 20000 });
   check('müzik ayarı 0 iken susar', true);
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('hava: yağmur, fırtına, sis; fırtına sonrası enkaz', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => { const g = window.game; g.god = true; g.player.teleport(2000, 1800, 1.2); g.player.kin.sail = 0; });
+  const at = async (t) => {
+    await ev(page, (t) => { const g = window.game; g.timeSec = t; g.setWeatherNow(); for (const e of g.enemies) g.removeShip(e); g.enemies = []; g.spawnTimer = 1e9; }, t);
+    await sleep(300);
+    return ev(page, () => { const g = window.game; return { kind: g.weather.kind, rain: g.weather.rain, fogFar: g.fog.far, wave: g.weather.wave, icon: document.querySelector('.day').textContent, uiFits: (() => { const d = document.querySelector('.day'); return d.scrollWidth <= d.clientWidth + 1; })() }; });
+  };
+  const clear = await at(30);
+  const rain = await at(450);
+  const storm = await at(770);
+  const fog = await at(1010);
+  check('açık hava, yağmur, fırtına ve sis sırayla gelir', clear.kind === 'clear' && rain.kind === 'rain' && storm.kind === 'storm' && fog.kind === 'fog', [clear, rain, storm, fog].map((w) => w.kind).join(','));
+  check('yağmur yağar, fırtınada dalga büyür, siste görüş düşer', rain.rain > 0.3 && storm.wave > clear.wave * 1.3 && fog.fogFar < clear.fogFar * 0.7, JSON.stringify({ rain: rain.rain, wave: storm.wave, fog: fog.fogFar, clear: clear.fogFar }));
+  check('göstergede hava simgesi değişir ve sığar', new Set([clear.icon, rain.icon, storm.icon, fog.icon].map((s) => s.replace(/Gün \d+/, ''))).size === 4 && [clear, rain, storm, fog].every((w) => w.uiFits), [clear, rain, storm, fog].map((w) => w.icon).join(' | '));
+  // Fırtına biter: enkazdan sandık ve sağ kalan çıkar, kurtarılan tayfaya katılır
+  const wreck = await ev(page, () => {
+    const g = window.game;
+    g.timeSec = 770; g.setWeatherNow(); g.crates.length = 0;
+    for (let i = 0; i < 60 * 130 && g.crates.length === 0; i++) { g.spawnTimer = 1e9; g.step(1 / 60); }
+    const n = g.crates.length;
+    const men = g.crates.filter((c) => c.rescue > 0);
+    g.ps.crew = g.player.crew = 5;
+    const c = men[0];
+    if (c) { g.player.teleport(c.x, c.z, 0); for (let i = 0; i < 30; i++) g.step(1 / 60); }
+    return { kind: g.weather.kind, n, men: men.length, crew: g.ps.crew };
+  });
+  check('fırtına sonrası enkaz çıkar, sağ kalan tayfaya katılır', wreck.n === 3 && wreck.men === 1 && wreck.crew === 8, JSON.stringify(wreck));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('filo: gemi katma, eşlik, dövüş, kayıt, satış', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  await ev(page, () => {
+    const g = window.game;
+    g.god = true;
+    g.ps.nam = 90; // Nam 3
+    g.ps.shipId = 'corvette'; g.ps.hp = 300; g.ps.crew = 45;
+    g.createPlayerShip(2000, 1800, 1.2);
+    g.arriveAt(2000, 1800, 1.2);
+    g.spawnTimer = 1e9;
+    for (const e of g.enemies) g.removeShip(e);
+    g.enemies = [];
+    g.debugSpawn('merchantSloop');
+    const e = g.enemies.at(-1);
+    e.handling.maxSpeed = 0; e.hp = 11; window.__m = e;
+    window.__side = (o, d) => { const k = g.player.kin; o.kin.x = k.x + Math.cos(k.heading) * d; o.kin.z = k.z - Math.sin(k.heading) * d; o.kin.heading = k.heading; o.kin.speed = 0; };
+    window.__side(e, 32);
+    window.__run = (sec) => { for (let i = 0; i < sec * 60; i++) { g.spawnTimer = 1e9; g.step(1 / 60); } };
+  });
+  await waitSim(page, 0.4);
+  const crew0 = await ev(page, () => window.game.ps.crew);
+  await page.keyboard.press('KeyF');
+  await waitSim(page, 0.4);
+  const hint = await ev(page, () => document.querySelector('.hint').textContent);
+  check('yağmadan sonra gemiyi filoya katma ipucu çıkar', /filo/i.test(hint), hint);
+  await page.keyboard.press('KeyF');
+  await waitSim(page, 0.3);
+  const got = await ev(page, () => { const g = window.game; return { n: g.ps.fleet.length, sea: g.fleet.ships.length, ally: g.fleet.ships[0]?.ally, crew: g.ps.crew, men: g.ps.fleet[0]?.crew }; });
+  check('ikinci F gemiyi filoya katar, leventler karşıya geçer', got.n === 1 && got.sea === 1 && got.ally && got.men > 0 && got.crew === crew0 - got.men, JSON.stringify({ crew0, ...got }));
+
+  const follow = await ev(page, () => { const g = window.game; g.player.kin.sail = 2; window.__run(25); const e = g.fleet.ships[0].kin; const k = g.player.kin; return Math.hypot(e.x - k.x, e.z - k.z); });
+  check('filo gemisi yol alan gemiyi izler', follow < 160, `${follow.toFixed(0)} birim`);
+
+  // Kimseye saldırmayan tüccara dokunmaz; oyuncu vurunca o da ateş eder
+  const fight = await ev(page, () => {
+    const g = window.game;
+    g.player.kin.sail = 0; window.__run(6);
+    g.debugSpawn('merchantGalleon');
+    const e = g.enemies.at(-1);
+    e.handling.maxSpeed = 0; e.def = { ...e.def, damage: 0 }; window.__side(e, 130);
+    const hp0 = e.hp; window.__run(15); const calm = e.hp;
+    e.provoked = true; window.__run(25);
+    const r = { hp0, calm, after: e.hp };
+    g.removeShip(e); g.enemies = g.enemies.filter((x) => x !== e);
+    return r;
+  });
+  check('filo yalnızca oyuncunun dövüştüğü gemiye ateş eder', fight.calm === fight.hp0 && fight.after < fight.calm, JSON.stringify(fight));
+
+  await ev(page, () => { const g = window.game; g.ps.fleet[0].hp = Math.round(g.ps.fleet[0].maxHp / 2); g.fleet.ships[0].hp = g.ps.fleet[0].hp; g.save(); });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.game && document.querySelector('.menu-panel .btn'));
+  await clickText(page, '.menu-panel .btn', 'Devam Et');
+  await page.waitForFunction(() => window.game.mode === 'playing');
+  const back = await ev(page, () => { const g = window.game; const e = g.fleet.ships[0]; const k = g.player.kin; return { n: g.ps.fleet.length, sea: g.fleet.ships.length, frac: e && e.hp / e.maxHp, d: e && Math.round(Math.hypot(e.kin.x - k.x, e.kin.z - k.z)) }; });
+  check('kayıttan dönünce filo yanında ve yaralı', back.n === 1 && back.sea === 1 && Math.abs(back.frac - 0.5) < 0.03 && back.d < 150, JSON.stringify(back));
+
+  // Liman: onar, iki dokunuşla sat
+  await ev(page, () => { const g = window.game; g.ps.gold = 5000; g.portLock = null; g.port.open(g.islands.find((i) => i.id === 'cezayir')); });
+  await clickText(page, '.tab', 'Filo');
+  const press = (t) => ev(page, (t) => [...document.querySelectorAll('.port-body .fleet .btn')].find((b) => b.textContent.startsWith(t)).click(), t);
+  await press('Onar');
+  const fixed = await ev(page, () => { const g = window.game; return { full: g.ps.fleet[0].hp === g.ps.fleet[0].maxHp, gold: g.ps.gold, wide: ['.port-body', '.tabs'].every((q) => { const d = document.querySelector(q); return d.scrollWidth <= d.clientWidth + 1; }) }; });
+  check('limanda filo gemisi onarılır; dokuz sekme ve tablo panele sığar', fixed.full && fixed.gold < 5000 && fixed.wide, JSON.stringify(fixed));
+  await press('Sat');
+  const once = await ev(page, () => window.game.ps.fleet.length);
+  await press('Emin');
+  const sold = await ev(page, () => ({ n: window.game.ps.fleet.length, gold: window.game.ps.gold }));
+  check('satış onay ister, sonra altın verir', once === 1 && sold.n === 0 && sold.gold > fixed.gold, JSON.stringify(sold));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.game.mode === 'playing');
+  check('satılan gemi denizden kalkar', await ev(page, () => window.game.fleet.ships.length === 0 && !window.game.enemies.some((e) => e.fleetId)));
+  check('konsol temiz', problems.length === 0, problems.join(' | '));
+  await page.close();
+});
+
+scenario('yavaş cihaz: çözünürlük kendini ayarlar; görüntü kopunca toparlanır', async ({ browser }) => {
+  const { page, problems } = await newPage(browser);
+  await openFresh(page);
+  await startNewGame(page);
+  const res = await ev(page, () => {
+    const g = window.game;
+    g.settings.quality.resolution = 'auto'; g.applyQuality(); // test sayfası sabit %50 ile açılır
+    const r0 = g.renderer.getPixelRatio();
+    g.adaptiveOn = true;
+    for (let i = 0; i < 90; i++) g.adapt(1 / 15);
+    const r1 = g.renderer.getPixelRatio();
+    g.adaptiveOn = false;
+    return { r0, r1, scale: g.adaptive.scale };
+  });
+  check('kare hızı düşünce çözünürlük iner', res.scale < 1 && Math.abs(res.r1 - res.r0 * res.scale) < 0.02, JSON.stringify(res));
+  await ev(page, () => { window.__x = window.game.renderer.getContext().getExtension('WEBGL_lose_context'); window.__x.loseContext(); });
+  await page.waitForFunction(() => !document.querySelector('.gfx-lost').hidden, { timeout: 5000 });
+  const lost = await ev(page, () => ({ mode: window.game.mode, saved: !!localStorage.getItem('karaBayrak.akdeniz.save') }));
+  check('görüntü kopunca oyun durur, kaydeder ve haber verir', lost.mode === 'paused' && lost.saved, JSON.stringify(lost));
+  await ev(page, () => window.__x.restoreContext());
+  await page.waitForFunction(() => document.querySelector('.gfx-lost').hidden, { timeout: 5000 });
+  await clickText(page, '.menu-panel .btn', 'Devam');
+  await waitSim(page, 0.3);
+  // Beyaz ya da tek renk ekran değil: 8x8 küçültülmüş karede renkler birbirinden ayrılır
+  const spread = await ev(page, () => { const g = window.game; g.renderer.render(g.scene, g.cam.camera); const t = document.createElement('canvas'); t.width = t.height = 8; const x = t.getContext('2d'); x.drawImage(g.renderer.domElement, 0, 0, 8, 8); const red = [...x.getImageData(0, 0, 8, 8).data].filter((_, i) => i % 4 === 0); return Math.max(...red) - Math.min(...red); });
+  check('geri gelince sahne yine çizilir', spread > 30, `renk farkı ${spread}`);
   check('konsol temiz', problems.length === 0, problems.join(' | '));
   await page.close();
 });

@@ -445,7 +445,7 @@ export class QuestSystem {
     const g = this.g;
     const p = g.player.kin;
     return !g.tutorial && !this.battle && this.digT === null
-      && !g.enemies.some((e) => !e.sinking && e.ai === 'attack' && dist(e.kin.x, e.kin.z, p.x, p.z) < 800);
+      && !g.enemies.some((e) => !e.sinking && !e.ally && e.ai === 'attack' && dist(e.kin.x, e.kin.z, p.x, p.z) < 800);
   }
 
   step(dt: number, alive: boolean): void {
@@ -523,7 +523,7 @@ export class QuestSystem {
     const p = g.player.kin;
     // Muharebe alanı boşalsın: ilgisiz gemiler çekilir
     g.enemies = g.enemies.filter((e) => {
-      if (e.tag || dist(e.kin.x, e.kin.z, p.x, p.z) > 2200) return true;
+      if (e.tag || e.fleetId !== null || dist(e.kin.x, e.kin.z, p.x, p.z) > 2200) return true;
       g.removeShip(e);
       return false;
     });
@@ -557,7 +557,8 @@ export class QuestSystem {
     const b = this.battle!;
     b.wave++;
     const t = SHIPS[g.ps.shipId].tier - 1;
-    const hp = BATTLE_HP[t];
+    // Filosuyla gelen reise Doria da daha hazırlıklı gelir
+    const hp = BATTLE_HP[t] * (1 + 0.12 * g.ps.fleet.length);
     const dmg = BATTLE_DMG[t];
     const mk = (def: EnemyDef, owner: OwnerId, name: string, hpBase: number, i: number, n: number) => {
       const p = g.player.kin;

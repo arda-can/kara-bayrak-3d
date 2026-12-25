@@ -8,6 +8,7 @@ import type { Enemy } from '../entities/ship';
 import { dist } from '../logic/mathx';
 import { canDock, inPortZone } from '../logic/rules';
 import { RELIC_FX, relicMult } from '../data/relics';
+import { prizeCrew } from '../logic/fleet';
 import type { Game } from '../game';
 
 /** Liman: yanaşma, menü açma/kapama, keşif, borda hedefi ve ekran ipuçları. */
@@ -19,6 +20,8 @@ export class PortSystem {
   reopenPort: IslandDef | null = null;
   /** Akın yapılabilecek düşman liman. */
   raidTarget: IslandDef | null = null;
+  /** Yanındaki yağmalanmış gemi filoya katılabilir. */
+  canTakePrize = false;
   /** Görev eylemi (Kaz, Muharebe) düğme adı; yoksa null. */
   questAction: string | null = null;
   /** Şu an yanaşılmış liman (liman kamerası için). */
@@ -51,6 +54,7 @@ export class PortSystem {
     const g = this.g;
     this.current = null;
     g.refreshPlayerStats();
+    g.fleet.refresh();
     g.mode = 'playing';
     g.save();
     g.telemetry.undocked();
@@ -64,6 +68,8 @@ export class PortSystem {
     this.reopenPort = null;
     this.raidTarget = null;
     this.questAction = null;
+    const prize = g.fleet.prize;
+    this.canTakePrize = prize !== null;
 
     // Keşif
     const range = CONFIG.world.discoverRange * relicMult(g.ps.relics, 'pergel', RELIC_FX.discoverMult);
@@ -96,6 +102,9 @@ export class PortSystem {
     const quest = g.quests.prompt();
     if (this.boardTarget) {
       this.hint = k(`F: ${this.boardTarget.name} — borda et ve ganimeti al`, `${this.boardTarget.name}: Yağmala'ya bas`);
+    } else if (prize) {
+      const n = prizeCrew(prize.def.shipClass);
+      this.hint = k(`F: ${prize.name} filona katılsın (${n} levent, ${Math.ceil(prize.prizeT)} sn)`, `Filoya kat: ${n} levent gemiye geçer (${Math.ceil(prize.prizeT)} sn)`);
     } else if (g.coast.raid) {
       this.hint = g.coast.raidHint();
     } else if (quest) {

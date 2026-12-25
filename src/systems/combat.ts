@@ -17,6 +17,7 @@ import { randRange } from '../logic/rng';
 import { applyWorldBounds, resolveCircleCollision, stepKinematics } from '../logic/sailing';
 import { describeGoods, fmt } from '../ui/dom';
 import { waveHeight } from '../world/ocean';
+import { STORM_SPREAD } from '../logic/weather';
 import type { Game } from '../game';
 
 /** Savaş: ateş, güllelerin uçuşu ve isabeti, hasar sayıları, düşman yapay zekâsı, batırma, borda ve ganimet. */
@@ -43,12 +44,13 @@ export class CombatSystem {
       }
     }
     const a = AMMO[ammo];
-    const opts = { rangeMult: a.range, spreadDeg: a.spreadDeg };
+    const opts = { rangeMult: a.range, spreadDeg: a.spreadDeg + g.weather.storm * STORM_SPREAD };
     for (const shot of broadsideShots(ship.kin, ship, ship.cannonsPerSide, side, g.rng, aimOffset, opts)) {
       const b = new Cannonball(shot, ship.damage, fromPlayer, ammo, (ship as Enemy).ally === true);
       g.scene.add(b.mesh);
       g.balls.push(b);
     }
+    ship.recoil(side);
     ship.reload[side] = ship.reloadSec * crewReloadMult(ship.crew, ship.maxCrew);
     if (fromPlayer) {
       g.shotsFired++;
@@ -130,6 +132,26 @@ export class CombatSystem {
     this.collect(r, e.kin.x, e.kin.z, e.id);
     g.quests.lootPiece(e, 'plunder');
     g.quests.onEvent({ type: 'plunder', owner: e.owner, tag: e.tag });
+    // Filoda yer varsa gemi bir süre bekler: ikinci F ile katılır
+    if (g.fleet.offer(e)) e.ai = 'surrendered';
+  }
+
+  /** Batışın görüntüsü ve sesi: silahlı büyük geminin cephaneliği patlar. */
+  wreck(s: Ship): void {
+    const g = this.g;
+    const { x, z } = s.kin;
+    const big = s.length / 34;
+    if (s.damage > 0 && s.length >= 26) {
+      const at = s.deckPoint(-0.35);
+      g.effects.explosion(at.x, at.y, at.z, Math.min(1.7, 0.6 + big * 0.55));
+      g.sfx.explode(x, z);
+      if (dist(x, z, g.player.kin.x, g.player.kin.z) < 320) g.cam.addShake(1.8);
+    } else {
+      g.effects.hit(x, 4, z);
+    }
+    g.effects.splash(x, z, 2);
+    g.effects.debris(x, z, 6 + Math.round(s.length / 4), s.length * 0.4);
+    g.sfx.splash(x, z, 3);
   }
 
   /** byPlayer: müttefikin batırdığı gemi oyuncuya nam ve ilişki yazmaz. */
@@ -143,8 +165,11 @@ export class CombatSystem {
       g.deed(e, 'sink');
       g.gainNam(e.behavior === 'boss' ? NAM_GAIN.sinkBoss : e.def.faction === 'merchant' ? NAM_GAIN.sinkMerchant : NAM_GAIN.sinkArmed);
     }
-    g.effects.splash(e.kin.x, e.kin.z, 2);
-    g.sfx.splash(e.kin.x, e.kin.z, 3);
+    this.wreck(e);
+    if (e.fleetId !== null) {
+      g.fleet.lose(e);
+      return;
+    }
     let crates = 0;
     if (!e.plundered) {
       for (const loot of splitIntoCrates(sinkLoot(e.loot), CONFIG.loot.crateCount, g.rng)) {
@@ -189,6 +214,23 @@ export class CombatSystem {
     return best ? { ...w, player: best, playerAlive: true, visibility: 1 } : { ...w, playerAlive: false };
   }
 
+  /** Saldıran gemi, oyuncudan belirgin yakındaki filo gemisini hedef alır. */
+  private nearerFoe(e: Enemy, w: AiWorld): AiWorld {
+    const g = this.g;
+    if (e.ai !== 'attack' || g.fleet.ships.length === 0) return w;
+    let best: Ship | null = null;
+    let bd = dist(e.kin.x, e.kin.z, g.player.kin.x, g.player.kin.z) * 0.7;
+    for (const f of g.fleet.ships) {
+      if (f.sinking) continue;
+      const d = dist(e.kin.x, e.kin.z, f.kin.x, f.kin.z);
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    return best ? { ...w, player: best } : w;
+  }
+
   stepEnemies(dt: number, alive: boolean): void {
     const g = this.g;
     const pl = g.player;
@@ -201,7 +243,7 @@ export class CombatSystem {
       islands: g.islands,
       fire: (e, side, off) => this.fire(e, side, off, false),
       merchantFear: merchantsFear(namLevel(g.ps.nam)),
-      visibility: visibility(dayFraction(g.timeSec)),
+      visibility: visibility(dayFraction(g.timeSec)) * g.weather.sight,
       onSurrender: (e) => {
         e.showWhiteFlag();
         g.notes.push(k(`${e.name} teslim oldu! Yanaş ve F ile borda et`, `${e.name} teslim oldu! Yanaş ve yağmala`), 'good');
@@ -219,8 +261,10 @@ export class CombatSystem {
         if (e.sinkT >= CONFIG.death.sinkDuration) removed = true;
         continue;
       }
-      updateEnemy(e, g.quests.battle ? this.battleWorld(e, world, alive) : world);
-      stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt);
+      let pace = 1;
+      if (e.fleetId !== null) pace = g.fleet.control(e, world);
+      else updateEnemy(e, g.quests.battle ? this.battleWorld(e, world, alive) : this.nearerFoe(e, world));
+      stepKinematics(e.kin, e.rudder, e.handling, g.wind.dir, dt, pace * g.weather.wind);
       applyWorldBounds(e.kin, dt);
       collideShip(e.kin, e.length, e.width, e.handling.maxSpeed, dt);
       e.tickRigging(dt);
@@ -230,13 +274,15 @@ export class CombatSystem {
       const d = dist(pl.kin.x, pl.kin.z, e.kin.x, e.kin.z);
       const min = (pl.length + e.length) * 0.3;
       if (alive && d < min && d > 1e-3) {
-        const push = (min - d) / 2;
+        // Müttefik kenara çekilir: filo oyuncuyu itmez, yolunu kesmez
+        const share = e.ally ? 1 : 0.5;
+        const push = min - d;
         const nx = (e.kin.x - pl.kin.x) / d;
         const nz = (e.kin.z - pl.kin.z) / d;
-        e.kin.x += nx * push;
-        e.kin.z += nz * push;
-        pl.kin.x -= nx * push;
-        pl.kin.z -= nz * push;
+        e.kin.x += nx * push * share;
+        e.kin.z += nz * push * share;
+        pl.kin.x -= nx * push * (1 - share);
+        pl.kin.z -= nz * push * (1 - share);
       }
 
       // İşi bitmiş, uzakta kalmış gemileri sessizce kaldır
@@ -286,7 +332,7 @@ export class CombatSystem {
       if (b.fromPlayer || b.ally) {
         for (const e of g.enemies) {
           // Müttefikler arası dost ateşi yok; müttefik güllesi teslim olan gemiyi batırmaz
-          if (e.sinking || e.ally || (b.ally && !this.g.quests.battle) || (b.ally && e.ai === 'surrendered') || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
+          if (e.sinking || e.ally || (b.ally && !g.fleet.isFoe(e)) || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
           const hull = b.damage * AMMO[b.ammo].hull;
           e.hp = applyDamage(e.hp, hull);
           e.crew -= crewLoss(b.damage, b.ammo, e.crew, g.rng);
@@ -301,7 +347,8 @@ export class CombatSystem {
           g.effects.hit(b.x, Math.max(2, b.y), b.z);
           g.sfx.hit(b.x, b.z);
           b.dead = true;
-          if (e.hp <= 0) this.sinkEnemy(e, b.fromPlayer);
+          // Filonun batırdığı oyuncunun hanesine yazılır; muharebedeki reislerinki yazılmaz
+          if (e.hp <= 0) this.sinkEnemy(e, b.fromPlayer || !g.quests.battle);
           break;
         }
       } else if (alive && g.mode === 'playing' && pointHitsShip(b.x, b.y, b.z, pl.box)) {
@@ -324,14 +371,16 @@ export class CombatSystem {
         g.cam.addShake(1.4);
         b.dead = true;
         if (pl.hp <= 0) g.die();
-      } else if (g.quests.battle) {
-        for (const e of g.quests.battle.allies) {
+      } else if (g.quests.battle || g.fleet.ships.length > 0) {
+        for (const e of g.quests.battle ? [...g.quests.battle.allies, ...g.fleet.ships] : g.fleet.ships) {
           if (e.sinking || !pointHitsShip(b.x, b.y, b.z, e.box)) continue;
-          e.hp = Math.max(1, e.hp - b.damage * AMMO[b.ammo].hull); // adı bilinen reisler batmaz, geri çekilir
+          // Adı bilinen reisler batmaz, geri çekilir; filo gemisi batabilir
+          e.hp = Math.max(e.fleetId === null ? 1 : 0, e.hp - b.damage * AMMO[b.ammo].hull);
           e.sinceHit = 0;
           g.effects.hit(b.x, Math.max(2, b.y), b.z);
           g.sfx.hit(b.x, b.z);
           b.dead = true;
+          if (e.hp <= 0) this.sinkEnemy(e, false);
           break;
         }
       }
@@ -369,6 +418,7 @@ export class CombatSystem {
       c.ttl -= dt;
       if (alive && c.ttl > 0 && dist(pl.x, pl.z, c.x, c.z) < CONFIG.loot.cratePickupRange) {
         this.collect(takeLoot(g.ps, c.loot, g.stats.cargo), c.x, c.z);
+        if (c.rescue > 0) g.rescue(c.rescue);
         c.ttl = 0;
       }
       if (c.ttl <= 0) changed = true;

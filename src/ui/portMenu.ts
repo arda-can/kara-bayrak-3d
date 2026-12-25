@@ -23,6 +23,7 @@ import { ISLANDS } from '../data/islands';
 import type { NoteKind } from './hud';
 import { BOARD_DAYS, MAX_CONTRACTS, acceptContract, canDeliver, contractText, contractTitle, currentChapter, deliver, goalText, offersFor, type Contract } from '../logic/quests';
 import { rewardText } from './journal';
+import { FLEET_MIN_LEVEL, fleetCombat, fleetRepairCost, fleetSlots, nextSlotLevel, repairFleetShip, saleValue, sellFleetShip } from '../logic/fleet';
 
 export interface PortApi {
   player(): PlayerState;
@@ -49,10 +50,10 @@ export interface PortApi {
 }
 
 
-type Tab = 'market' | 'quests' | 'shipyard' | 'ships' | 'tavern' | 'repair' | 'invest' | 'gold';
-const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', quests: 'Görevler', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım', invest: 'Atölye', gold: 'Hazine' };
+type Tab = 'market' | 'quests' | 'shipyard' | 'ships' | 'tavern' | 'repair' | 'fleet' | 'invest' | 'gold';
+const TAB_NAMES: Record<Tab, string> = { market: 'Pazar', quests: 'Görevler', shipyard: 'Tersane', ships: 'Gemiler', tavern: 'Meyhane', repair: 'Onarım', fleet: 'Filo', invest: 'Atölye', gold: 'Hazine' };
 /** Sekme simgeleri (CSS ::before ile; metin değişmez). */
-const TAB_ICONS: Record<Tab, string> = { market: '⚖', quests: '📌', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨', invest: '🏭', gold: '💰' };
+const TAB_ICONS: Record<Tab, string> = { market: '⚖', quests: '📌', shipyard: '⚒', ships: '⛵', tavern: '🍺', repair: '🔨', fleet: '⚓', invest: '🏭', gold: '💰' };
 
 /** Liman menüsü: Pazar, Tersane, Meyhane (adaya göre) ve Onarım sekmeleri. */
 export class PortMenu {
@@ -122,6 +123,7 @@ export class PortMenu {
     // Her limanda adam bulunur; meyhanesi olmayan küçük limanlarda daha pahalı
     tabs.push('tavern');
     if (s.repair) tabs.push('repair');
+    if (this.api.player().fleet.length > 0 || fleetSlots(namLevel(this.api.player().nam)) > 0) tabs.push('fleet');
     if (kindsAt(this.island!).length > 0 || holdingsAt(this.api.player(), this.island!.id).length > 0) tabs.push('invest');
     tabs.push('gold');
     return tabs;
@@ -140,6 +142,7 @@ export class PortMenu {
     this.status.textContent = `${fmt(p.gold)} altın  ·  Can ${Math.ceil(p.hp)}/${stats.maxHp}  ·  Ambar ${cargoUsed(p.cargo)}/${stats.cargo}  ·  Tayfa ${p.crew}/${stats.crew}`;
 
     this.tabs.replaceChildren();
+    this.tabs.classList.toggle('many', this.availableTabs().length > 8);
     for (const t of this.availableTabs()) {
       const b = button(TAB_NAMES[t], () => {
         this.tab = t;
@@ -157,6 +160,7 @@ export class PortMenu {
     else if (this.tab === 'ships') this.renderShips(isl, p);
     else if (this.tab === 'tavern') this.renderTavern(isl, p, stats.crew);
     else if (this.tab === 'invest') this.renderInvest(isl, p, stats.cargo, stats.crew);
+    else if (this.tab === 'fleet') this.renderFleet(isl, p, stats.crew);
     else if (this.tab === 'gold') this.renderGold(p);
     else this.renderRepair(isl, p);
   }
@@ -608,6 +612,54 @@ export class PortMenu {
         this.api.notify(`${r.hired} adam gemiye katıldı: -${fmt(r.cost)} altın`, 'good');
       }
     });
+  }
+
+  /** Filo: yanındaki gemiler, onarımı ve satışı. */
+  private renderFleet(isl: IslandDef, p: PlayerState, maxCrew: number): void {
+    const lv = namLevel(p.nam);
+    const slots = fleetSlots(lv);
+    const next = nextSlotLevel(lv);
+    el('div', 'ship-line', `Filon: ${p.fleet.length}/${slots} gemi${next ? `  ·  sonraki yer Nam ${next}` : ''}`, this.body);
+    if (p.fleet.length === 0) {
+      el('div', 'dim', 'Filonda gemi yok. Teslim aldığın gemiyi yağmaladıktan sonra yanından ayrılma: bir kez daha F ile (dokunmatikte Filoya kat) leventlerini karşıya geçirip gemiyi filona katarsın.', this.body);
+    } else {
+      const t = el('table', 'grid fleet', undefined, this.body);
+      for (const s of p.fleet) {
+        const tr = el('tr', undefined, undefined, t);
+        const info = el('td', undefined, undefined, tr);
+        el('b', undefined, `${s.name} · ${SHIPS[s.cls].name}`, info);
+        el('div', 'dim', `${fleetCombat(s.cls).cannons} top/borda · ${s.crew} levent`, info);
+        const bar = el('div', 'fleet-hp', undefined, info);
+        const f = s.hp / s.maxHp;
+        el('i', f > 0.5 ? 'ok' : f > 0.25 ? 'warn' : 'bad', undefined, bar).style.width = `${Math.round(f * 100)}%`;
+        el('span', undefined, `Can ${s.hp}/${s.maxHp}`, bar);
+        const td = el('td', 'actions', undefined, tr);
+        if (isl.services.repair && s.hp < s.maxHp) {
+          const cost = fleetRepairCost(s, isl.repairCostPerHp);
+          const rb = button(`Onar · ${fmt(Math.min(cost, p.gold))}`, () => this.act(() => {
+            const r = repairFleetShip(p, s.id, isl.repairCostPerHp);
+            if (r.repaired <= 0) return;
+            this.api.spent('repair', r.cost);
+            this.api.notify(`${s.name} onarıldı: +${r.repaired} can, -${fmt(r.cost)} altın`, 'good');
+          }), 'btn small', td);
+          rb.disabled = p.gold < 2;
+        }
+        const sell = button(`Sat · ${fmt(saleValue(s))}`, () => {
+          if (!sell.dataset.sure) {
+            sell.dataset.sure = '1';
+            sell.textContent = 'Emin misin?';
+            return;
+          }
+          this.act(() => {
+            const r = sellFleetShip(p, s.id, maxCrew);
+            if (!r) return;
+            this.api.sold(r.gold, 0);
+            this.api.notify(`${s.name} satıldı: +${fmt(r.gold)} altın${r.back > 0 ? `, ${r.back} levent geri döndü` : ''}`, 'good');
+          });
+        }, 'btn small', td);
+      }
+    }
+    el('div', 'dim note-line', `Filo gemileri yanında yüzer; yalnızca sana saldıran ya da senin vurduğun gemilere ateş eder. Canı dörtte birin altına inen gemi dövüşü bırakır; batarsa leventleriyle birlikte kaybolur. Günlük ücretleri tayfanınkiyle birlikte ödenir. Haklar: Nam ${FLEET_MIN_LEVEL}'te 1, Nam 7'de 2, Nam 12'de 3 gemi.`, this.body);
   }
 
   private renderRepair(isl: IslandDef, p: PlayerState): void {

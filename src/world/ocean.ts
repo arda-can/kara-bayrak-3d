@@ -16,10 +16,19 @@ export const WAVES = [
 
 const TAU = Math.PI * 2;
 
+/** Dalga yüksekliği çarpanı (hava): shader ve gemi yalpası aynı değeri kullanır. */
+let amp = 1;
+export function setSeaAmp(v: number): void {
+  amp = v;
+}
+export function seaAmp(): number {
+  return amp;
+}
+
 export function waveHeight(x: number, z: number, t: number): number {
   let h = 0;
   for (const w of WAVES) h += w.amp * Math.sin((TAU / w.len) * (w.dx * x + w.dz * z) + w.speed * t);
-  return h;
+  return h * amp;
 }
 
 const f = (n: number) => n.toFixed(5);
@@ -29,7 +38,7 @@ float waveH(vec2 p) {
 ${WAVES.map(
   (w) => `  h += ${f(w.amp)} * sin(${f(TAU / w.len)} * (${f(w.dx)} * p.x + ${f(w.dz)} * p.y) + ${f(w.speed)} * uTime);`,
 ).join('\n')}
-  return h;
+  return h * uAmp;
 }`;
 
 /** Kara alanı dokusu: 8 bit, sdf = v*2 - 400 (−400…+110 birim). */
@@ -110,6 +119,7 @@ export class Ocean {
   readonly mesh: THREE.Mesh;
   private readonly uniforms = {
     uTime: { value: 0 },
+    uAmp: { value: 1 },
     uLand: { value: null as THREE.DataTexture | null },
     uLandXf: { value: new THREE.Vector4(HALF_W, HALF_H, WORLD_W, WORLD_H) },
     uDeep: { value: new THREE.Color(0x0b4f8c) },
@@ -136,6 +146,7 @@ export class Ocean {
           '#include <common>',
           `#include <common>
 uniform float uTime;
+uniform float uAmp;
 varying vec2 vWorldXZ;
 varying float vWaveH;
 varying vec2 vSlope;
@@ -146,7 +157,7 @@ ${WAVES.map((w) => {
   const k = TAU / w.len;
   return `  s += ${f(w.amp * k)} * cos(${f(k)} * (${f(w.dx)} * p.x + ${f(w.dz)} * p.y) + ${f(w.speed)} * uTime) * vec2(${f(w.dx)}, ${f(w.dz)});`;
 }).join('\n')}
-  return s;
+  return s * uAmp;
 }`,
         )
         .replace(
@@ -163,6 +174,7 @@ transformed.y += vWaveH;`,
           '#include <common>',
           `#include <common>
 uniform float uTime;
+uniform float uAmp;
 uniform sampler2D uLand;
 uniform vec4 uLandXf;
 ${COAST_GLSL}
@@ -207,7 +219,8 @@ col += uSunCol * pow(max(dot(R, V), 0.0), 140.0) * 0.45;
 // Dalga tepesinde köpük
 // Tepe köpüğü gürültü dokusuyla parçalanır: kameraya yakın dalgada kocaman bulanık beyaz leke olmasın
 float n = texture2D(uNoise, p * 0.0135 + vec2(0.012, -0.008) * uTime).r * 0.6 + texture2D(uNoise, p.yx * 0.041 - vec2(0.009, 0.013) * uTime).r * 0.4;
-float crest = smoothstep(1.1, 1.95, vWaveH + r1 * 1.5);
+// Dalga büyüyünce köpük artar ama deniz bembeyaz olmaz
+float crest = smoothstep(1.1, 1.95, vWaveH / pow(uAmp, 0.42) + r1 * 1.5);
 crest *= mix(0.4, smoothstep(0.66 - 0.16 * crest, 0.78 - 0.1 * crest, n), near);
 col = mix(col, uFoam, crest * 0.6);
 // Kıyıya vuran köpük kuşağı; dalga gibi içe-dışa nefes alır
@@ -239,6 +252,7 @@ diffuseColor.rgb = col;`,
   /** Okyanus ızgarası kamerayı takip eder; hücreye yuvarlandığı için dalgalar dünyada sabit kalır. */
   update(time: number, cx: number, cz: number): void {
     this.uniforms.uTime.value = time;
+    this.uniforms.uAmp.value = amp;
     this.mesh.position.set(Math.round(cx / CELL) * CELL, 0, Math.round(cz / CELL) * CELL);
   }
 }

@@ -24,7 +24,7 @@ export interface AiWorld {
 }
 
 /** Karadan ve harita kenarından kaçınacak şekilde istenen yönü düzeltir (ileriye bakan sondalar). */
-function avoidObstacles(e: Enemy, desired: number, _islands: readonly IslandDef[]): number {
+export function avoidObstacles(e: Enemy, desired: number, _islands: readonly IslandDef[]): number {
   const bx = HALF_W - CONFIG.world.borderZone - 60;
   const bz = HALF_H - CONFIG.world.borderZone - 60;
   if (Math.abs(e.kin.x) > bx || Math.abs(e.kin.z) > bz) return bearing(e.kin.x, e.kin.z, 0, 0);

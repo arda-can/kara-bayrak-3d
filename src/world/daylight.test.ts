@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../data/config';
-import { SUN_RISE, SUN_SET, clockHour, dayFraction, daylightAt, isNight, lightDir, newDaylight, visibility } from './daylight';
+import { SUN_RISE, SUN_SET, applyWeather, clockHour, dayFraction, daylightAt, isNight, lightDir, newDaylight, visibility } from './daylight';
 
 describe('gece/gündüz', () => {
   it('gün kesri oyun günüyle döner, yeni oyun sabah başlar', () => {
@@ -47,6 +47,33 @@ describe('gece/gündüz', () => {
       const swap = Math.abs(f - SUN_SET) < 0.001 || Math.abs(f - SUN_RISE) < 0.001;
       if (!swap) expect(step, `f=${f}`).toBeLessThan(0.01);
       Object.assign(prev, d);
+    }
+  });
+});
+
+describe('hava ışığı', () => {
+  const sum = (c: readonly number[]) => c[0] + c[1] + c[2];
+  const at = (f: number) => daylightAt(f, newDaylight());
+
+  it('açık havada renkler değişmez', () => {
+    expect(applyWeather(at(0.2), { cloud: 0, storm: 0, fog: 0 })).toEqual(at(0.2));
+  });
+
+  it('fırtına gündüzü karartır ve soldurur, fenerleri yakar', () => {
+    const d = at(0.2);
+    const s = applyWeather(at(0.2), { cloud: 1, storm: 1, fog: 0.4 });
+    expect(sum(s.sky)).toBeLessThan(sum(d.sky) * 0.75);
+    expect(Math.max(...s.sky) - Math.min(...s.sky)).toBeLessThan((Math.max(...d.sky) - Math.min(...d.sky)) * 0.6);
+    expect(s.sunInt).toBeLessThan(d.sunInt * 0.5);
+    expect(s.lamp).toBeGreaterThan(0.4);
+  });
+
+  it('şimşek göğü aydınlatır, hiçbir kanal 1 değerini aşmaz', () => {
+    for (const f of [0.2, 0.82]) {
+      const dark = applyWeather(at(f), { cloud: 1, storm: 1, fog: 0.4 });
+      const lit = applyWeather(at(f), { cloud: 1, storm: 1, fog: 0.4 }, 1);
+      expect(sum(lit.sky)).toBeGreaterThan(sum(dark.sky));
+      for (const c of [lit.sky, lit.seaSky, lit.hemiSky]) for (const v of c) expect(v).toBeLessThanOrEqual(1);
     }
   });
 });

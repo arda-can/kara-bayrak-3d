@@ -5,6 +5,7 @@ import { emptyCargo, type PlayerState } from './player';
 import { cargoUsed } from './economy';
 import { computeStats } from './upgrades';
 import { RELIC_FX, relicMult } from '../data/relics';
+import { fleetCrew } from './fleet';
 
 /** Oyun günü (1'den başlar). 1 gün = 3 gerçek dakika. */
 export function dayOf(timeSec: number): number {
@@ -51,11 +52,11 @@ export function applyDeathPenalty(player: PlayerState): DeathPenalty {
 }
 
 /**
- * Günlük tayfa ücreti (adam başı CONFIG.crew.wagePerDay, seyirdeki kumanya ile aynı oran).
+ * Günlük tayfa ücreti (filodaki leventler dahil; adam başı CONFIG.crew.wagePerDay, seyirdeki kumanya ile aynı oran).
  * Altın yetmezse ödenemeyen adamların yarısı gemiyi terk eder.
  */
 export function payWages(player: PlayerState, days = 1): { paid: number; deserted: number } {
-  const due = Math.ceil(player.crew * CONFIG.crew.wagePerDay * days * relicMult(player.relics, 'kazan', RELIC_FX.wageMult));
+  const due = Math.ceil((player.crew + fleetCrew(player)) * CONFIG.crew.wagePerDay * days * relicMult(player.relics, 'kazan', RELIC_FX.wageMult));
   if (due <= 0) return { paid: 0, deserted: 0 };
   if (player.gold >= due) {
     player.gold -= due;

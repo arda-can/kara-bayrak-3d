@@ -10,6 +10,7 @@ import { UPGRADE_IDS } from '../data/upgrades';
 import type { RelicId } from '../data/relics';
 import { newQuestLog, type QuestLog } from './quests';
 import type { Treasure } from './treasure';
+import type { FleetShip } from './fleet';
 
 export interface PlayerState {
   shipId: ShipId;
@@ -46,6 +47,8 @@ export interface PlayerState {
   /** Bulunan yadigârlar (kalıcı küçük üstünlükler). */
   relics: RelicId[];
   treasuresFound: number;
+  /** Yanında yüzen gemiler. */
+  fleet: FleetShip[];
 }
 
 export function emptyCargo(): Record<GoodId, number> {
@@ -81,5 +84,6 @@ export function createNewPlayer(): PlayerState {
     treasure: null,
     relics: [],
     treasuresFound: 0,
+    fleet: [],
   };
 }

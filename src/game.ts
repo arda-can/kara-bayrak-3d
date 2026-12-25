@@ -11,7 +11,7 @@ import { type Side } from './logic/combat';
 import { advanceMarket, cargoUsed, createMarket, type MarketState } from './logic/economy';
 import { dist, lerp, moveToward } from './logic/mathx';
 import { createNewPlayer, type PlayerState } from './logic/player';
-import { mulberry32 } from './logic/rng';
+import { mulberry32, randRange } from './logic/rng';
 import { applyDeathPenalty, dayOf, inPortZone, payWages } from './logic/rules';
 import { accrue, holdingsSummary, producing } from './logic/workshops';
 import { applyWorldBounds, stepKinematics } from './logic/sailing';
@@ -29,7 +29,7 @@ import { Effects } from './render/effects';
 import { pixelRatioFor } from './render/quality';
 import { buildBroadsideGuide, type BroadsideGuide } from './render/shipModel';
 import { DebugPanel } from './ui/debug';
-import { fmt } from './ui/dom';
+import { button, el, fmt } from './ui/dom';
 import { GAME_VERSION, TelemetryRecorder, type Context as TelemetryContext, type TargetView } from './logic/telemetry';
 import { TUTORIAL_STEPS, TutorialState, isTutorialDone, setTutorialDone } from './logic/tutorial';
 import { TutorialPanel } from './ui/tutorialPanel';
@@ -37,7 +37,7 @@ import { DeathCard } from './ui/deathCard';
 import { ads } from './platform/ads';
 import { initStore, store } from './platform/store';
 import { TouchControls, enterImmersive } from './ui/touch';
-import { device } from './ui/device';
+import { device, k } from './ui/device';
 import { Hud, Notifications } from './ui/hud';
 import { CombatSystem } from './systems/combat';
 import { Controls } from './systems/controls';
@@ -53,19 +53,28 @@ import { LandRenderer } from './world/landRenderer';
 import { TownRenderer, townSize } from './world/towns';
 import { collideShip, seaward } from './world/land';
 import { SKY_COLOR, SunRig } from './world/lighting';
-import { dayFraction, daylightAt, isNight, lightDir, newDaylight } from './world/daylight';
+import { applyWeather, dayFraction, daylightAt, isNight, lightDir, newDaylight } from './world/daylight';
 import { setLampLevel } from './render/lamps';
 import { RELIC_FX, relicMult } from './data/relics';
 import { dropContract } from './logic/quests';
 import { QuestSystem } from './systems/quests';
 import { Journal, LetterCard, Tracker } from './ui/journal';
 import { Soundscape, type SoundScene } from './audio/soundscape';
-import { Ocean } from './world/ocean';
+import { Ocean, seaAmp, setSeaAmp } from './world/ocean';
+import { AdaptiveScale } from './render/adaptive';
+import { WeatherFx } from './render/weatherFx';
+import { STORM_TEAR, STORM_TEAR_MAX, WEATHER_ICON, approachWeather, dirName, newWeather, soften, stormIn, weatherAt, weatherNews, type Weather, type WeatherKind } from './logic/weather';
+import { fleetSlots } from './logic/fleet';
+import { FleetSystem } from './systems/fleet';
+import { nearestSea } from './world/land';
+import { emptyLoot } from './logic/loot';
 
 export type Mode = 'menu' | 'playing' | 'paused' | 'port' | 'map' | 'dead' | 'voyage' | 'journal';
 
 const FOG_NEAR = 330;
 const FOG_FAR = 1300;
+/** Menünün arkasında hep açık hava. */
+const CLEAR_SKY = newWeather();
 /** Kameradan bu kadar uzaktaki gemiler çizilmez (sis zaten gizler). */
 const DRAW_DIST = 1450;
 /** Ana menünün arkasındaki sahne hep ikindi ışığında. */
@@ -146,6 +155,7 @@ export class Game {
   readonly spawner = new SpawnSystem(this);
   readonly coast = new CoastSystem(this);
   readonly quests = new QuestSystem(this);
+  readonly fleet = new FleetSystem(this);
   voyage!: VoyageSystem;
   readonly port = new PortSystem(this);
   readonly controls = new Controls(this);
@@ -156,6 +166,17 @@ export class Game {
   stats: ShipStats = computeStats(this.ps.shipId, this.ps.upgrades);
   market: MarketState = createMarket();
   wind: WindState = createWind(this.rng);
+  /** Görünen ve oynanışı etkileyen hava (hedefe yumuşakça yaklaşır). */
+  weather: Weather = newWeather();
+  private readonly weatherGoal: Weather = newWeather();
+  private skyKind: WeatherKind = 'clear';
+  /** Fırtına haberi verildi mi, yelken uyarısı yapıldı mı (her fırtınada bir kez). */
+  private stormWarned = false;
+  private tearWarned = false;
+  readonly weatherFx: WeatherFx;
+  /** "Otomatik" çözünürlükte kare hızına göre ölçek. Otomatik testlerde kapalı (ölçüm testleri etkilenmesin). */
+  readonly adaptive = new AdaptiveScale();
+  adaptiveOn = !navigator.webdriver;
   timeSec = 0;
   player!: Ship;
   enemies: Enemy[] = [];
@@ -200,6 +221,7 @@ export class Game {
     this.land = new LandRenderer(this.scene);
     this.towns = new TownRenderer(this.scene, this.islands);
     this.effects = new Effects(this.scene);
+    this.weatherFx = new WeatherFx(this.scene, (delay) => setTimeout(() => this.sfx.thunder(), delay * 1000));
 
     this.bars = new ShipBars(ui);
     this.hud = new Hud(ui);
@@ -342,6 +364,8 @@ export class Game {
       }
     });
 
+    this.watchContext(ui);
+
     // Menü arkasında görünen başlangıç sahnesi
     this.startSession(createNewPlayer(), null, 0, createWind(this.rng), createMarket());
     this.mode = 'menu';
@@ -372,7 +396,8 @@ export class Game {
     const q = this.settings.quality;
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, w, h, q.resolution));
+    const scale = q.resolution === 'auto' ? this.adaptive.scale : 1;
+    this.renderer.setPixelRatio(Math.max(0.5, pixelRatioFor(window.devicePixelRatio, w, h, q.resolution) * scale));
     this.renderer.setSize(w, h);
     this.sun.sun.castShadow = q.shadows;
   }
@@ -482,6 +507,7 @@ export class Game {
     this.timeSec = timeSec;
     this.lastDay = dayOf(timeSec);
     this.wageDay = this.lastDay;
+    this.setWeatherNow();
     this.god = false;
     this.borderDepth = 0;
     this.spawner.timer = 0;
@@ -494,6 +520,7 @@ export class Game {
     this.port.portLock = this.islands.find((i) => inPortZone(i, p.x, p.z))?.id ?? null;
     // Dünyayı baştan doldur
     this.spawner.fillWorld();
+    this.fleet.regroup();
   }
 
   /** Seyir sonunda (veya yarıda) gemiyi yeni yere koyar ve çevreyi yeniden kurar. */
@@ -504,7 +531,9 @@ export class Game {
     this.land.update(x, z, true);
     this.towns.update(x, z, true);
     this.port.portLock = this.islands.find((i) => inPortZone(i, x, z))?.id ?? null;
+    this.setWeatherNow();
     this.spawner.fillWorld();
+    this.fleet.regroup();
     this.save();
   }
 
@@ -522,6 +551,7 @@ export class Game {
     this.port.reopenPort = null;
     this.port.raidTarget = null;
     this.port.questAction = null;
+    this.fleet.reset();
     this.quests.reset();
     if (this.coast.forts.length === 0) this.coast.init(this.islands);
     this.coast.reset();
@@ -591,6 +621,40 @@ export class Game {
       timeSec: this.timeSec,
       wind: this.wind,
       market: this.market,
+    });
+  }
+
+  /**
+   * Ekran kartı bağlamı kopabilir (arka plandaki telefon, yük altındaki bilgisayar). Three.js geri gelince
+   * sahneyi kendisi kurar. Yarım saniyede gelmezse oyun durur ve kaydedilir: oyuncu görmeden vurulmasın.
+   * Hiç gelmezse beyaz ekranda kalmasın diye yenileme düğmesi çıkar.
+   */
+  private watchContext(ui: HTMLElement): void {
+    const box = el('div', 'gfx-lost', undefined, ui);
+    const text = el('div', undefined, 'Görüntü koptu, toparlanıyor…', box);
+    const again = button('Oyunu yenile', () => location.reload(), 'btn primary', box);
+    box.hidden = true;
+    let timers: number[] = [];
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers = [
+        window.setTimeout(() => {
+          if (this.mode === 'playing') this.pause('Görüntü koptu. Hazır olduğunda devam et.');
+          text.textContent = 'Görüntü koptu, toparlanıyor…';
+          again.hidden = true;
+          box.hidden = false;
+        }, 500),
+        window.setTimeout(() => {
+          text.textContent = this.mode === 'menu' ? 'Görüntü geri gelmedi.' : 'Görüntü geri gelmedi. Oyunun kaydedildi, yenileyince kaldığın yerden sürer.';
+          again.hidden = false;
+        }, 4000),
+      ];
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers = [];
+      box.hidden = true;
     });
   }
 
@@ -681,8 +745,74 @@ export class Game {
     if (after > before) {
       this.notes.push(`Namın yürüdü! Seviye ${after}: ${namTitle(after)}`, 'good');
       if (!merchantsFear(before) && merchantsFear(after)) this.notes.push('Tüccarlar artık bayrağını görünce kaçıyor', 'info');
+      if (fleetSlots(after) > fleetSlots(before)) this.notes.push(`Filo hakkı: yanında ${fleetSlots(after)} gemi gezdirebilirsin. Yağmaladığın gemiyi filona kat!`, 'good');
       this.spawner.refreshBehaviors();
     }
+  }
+
+  // ---------------------------------------------------------------- hava
+
+  /** Oturum açılışı ve seyir sonu: hava geçişsiz, haber vermeden yerine oturur. */
+  private setWeatherNow(): void {
+    weatherAt(this.timeSec, this.weather);
+    this.skyKind = this.weather.kind;
+    this.stormWarned = this.tearWarned = false;
+  }
+
+  private stepWeather(dt: number, alive: boolean): void {
+    const goal = weatherAt(this.timeSec, this.weatherGoal);
+    if (this.quests.battle) soften(goal);
+    approachWeather(this.weather, goal, dt);
+    const next = goal.kind;
+    if (next !== this.skyKind) {
+      const news = weatherNews(this.skyKind, next);
+      if (news && alive) this.notes.push(news.text, news.bad ? 'bad' : 'info');
+      if (this.skyKind === 'storm') {
+        this.stormWarned = this.tearWarned = false;
+        if (alive && !this.quests.battle) this.spawnWreck();
+      }
+      this.skyKind = next;
+    } else if (!this.stormWarned && alive && !this.quests.battle && stormIn(this.timeSec, 30) !== null) {
+      this.stormWarned = true;
+      this.notes.push('Gökyüzü kararıyor: fırtına yaklaşıyor', 'bad');
+    }
+    // Fırtınada tam yelken yelkenleri yırtar (yarım yelken güvenli)
+    const pl = this.player;
+    if (alive && this.weather.storm > 0.6 && pl.kin.sail === 2 && pl.kin.speed > 6 && pl.sailDmg < STORM_TEAR_MAX) {
+      pl.sailDmg = Math.min(STORM_TEAR_MAX, pl.sailDmg + STORM_TEAR * dt);
+      if (!this.tearWarned && pl.sailDmg > 0.05) {
+        this.tearWarned = true;
+        this.notes.push(k('Yelkenler yırtılıyor! S ile yarım yelkene in', 'Yelkenler yırtılıyor! Yelkeni yarıma indir'), 'bad');
+      }
+    }
+  }
+
+  /** Fırtınadan sonra yakında bir enkaz: üç sandık ve tutunmuş kazazedeler. */
+  spawnWreck(): void {
+    const p = this.player.kin;
+    const a = p.heading + randRange(this.rng, -1.2, 1.2);
+    const d = randRange(this.rng, 420, 680);
+    const s = nearestSea(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 45);
+    if (dist(s.x, s.z, p.x, p.z) > 1000) return;
+    const lucky = 1 + Math.min(2, namLevel(this.ps.nam) * 0.15);
+    for (let i = 0; i < 3; i++) {
+      const loot = emptyLoot();
+      loot.gold = Math.round(randRange(this.rng, 50, 120) * lucky);
+      loot.goods = { wine: Math.round(randRange(this.rng, 0, 2)), silk: i === 0 ? 1 : 0, powder: 1 };
+      const c = new Crate(s.x + randRange(this.rng, -20, 20), s.z + randRange(this.rng, -20, 20), loot, 150, i === 0 ? 3 : 0);
+      this.scene.add(c.mesh);
+      this.crates.push(c);
+    }
+    this.effects.debris(s.x, s.z, 16, 26);
+    this.notes.push(`Fırtına bir gemiyi parçalamış: enkaz ${dirName(s.x - p.x, s.z - p.z)}, küçük haritada sarı noktalar`, 'good');
+  }
+
+  /** Kazazedeler gemiye alınır (boş ranza kadar). */
+  rescue(n: number): void {
+    const room = Math.max(0, this.player.maxCrew - this.player.crew);
+    const got = Math.min(n, room);
+    this.player.crew = this.ps.crew = this.player.crew + got;
+    this.notes.push(got > 0 ? `${got} kazazede kurtarıldı, tayfana katıldılar` : `${n} kazazede kurtarıldı; kadron dolu, ilk limanda inecekler`, 'good');
   }
 
   die(): void {
@@ -691,7 +821,7 @@ export class Game {
     const pl = this.player;
     pl.sinkT = 0;
     pl.kin.sail = 0;
-    this.effects.splash(pl.kin.x, pl.kin.z, 2);
+    this.combat.wreck(pl);
     // Ceza hemen uygulanır ve kaydedilir; sayfayı yenilemek cezadan kurtarmaz
     const lostCargo = { ...this.ps.cargo };
     const pen = applyDeathPenalty(this.ps);
@@ -790,6 +920,7 @@ export class Game {
     const port = this.islands.find((i) => inPortZone(i, sp.x, sp.z));
     this.port.portLock = port?.id ?? null;
     for (const b of this.balls) b.dead = true;
+    this.fleet.regroup();
     this.mode = 'playing';
     this.graceUntil = this.timeSec + CONFIG.death.graceSec;
     this.notes.push(
@@ -818,6 +949,7 @@ export class Game {
       this.newDay(day);
     }
     updateWind(this.wind, dt, this.rng);
+    this.stepWeather(dt, alive);
 
     // Oyuncu
     pl.savePrev();
@@ -825,7 +957,7 @@ export class Game {
       const target = this.input.steer();
       pl.rudder = moveToward(pl.rudder, target, CONFIG.sailing.rudderRate * dt);
       pl.tickRigging(dt);
-      stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt);
+      stepKinematics(pl.kin, pl.rudder, pl.handling, this.wind.dir, dt, this.weather.wind);
       this.borderDepth = applyWorldBounds(pl.kin, dt);
       collideShip(pl.kin, pl.length, pl.width, pl.handling.maxSpeed, dt);
       pl.tickReload(dt);
@@ -844,6 +976,7 @@ export class Game {
     }
 
     this.combat.stepEnemies(dt, alive);
+    this.fleet.stepPrizes(dt, alive);
     this.combat.stepBalls(dt, alive);
     // Savaş bu adımda oyuncuyu batırmış olabilir: sonraki işlemler güncel moda bakar
     const stillAlive = this.mode === 'playing';
@@ -856,7 +989,7 @@ export class Game {
     if (this.telemetry.enabled) this.observeTelemetry(dt, !alive);
   }
 
-  /** Dümen suyu köpüğü ve hasarlı gemilerden duman. */
+  /** Dümen suyu köpüğü; hasarlı gemilerde duman ve yangın; batan geminin köpüğü. */
   stepAmbientFx(dt: number): void {
     this.fxTimer -= dt;
     if (this.fxTimer > 0) return;
@@ -864,7 +997,16 @@ export class Game {
     const fx = this.cam.focus.x;
     const fz = this.cam.focus.z;
     const each = (s: Ship) => {
-      if (s.sinking || dist(fx, fz, s.kin.x, s.kin.z) > 600) return;
+      if (dist(fx, fz, s.kin.x, s.kin.z) > 600) return;
+      if (s.sinking) {
+        const r = s.length * 0.4;
+        this.effects.foam(s.kin.x + (Math.random() - 0.5) * r, s.kin.z + (Math.random() - 0.5) * r, 3 + s.length * 0.12, 1.8, 2.2, 0.55);
+        if (s.sinkT < CONFIG.death.sinkDuration * 0.5) {
+          const p = s.deckPoint(Math.random() * 1.2 - 0.6);
+          this.effects.smoke(p.x, p.y, p.z, 0x3a3633, 1);
+        }
+        return;
+      }
       const sx = Math.sin(s.kin.heading);
       const sz = Math.cos(s.kin.heading);
       if (s.kin.speed > 4) {
@@ -876,7 +1018,19 @@ export class Game {
           this.effects.wake(s.kin.x + sx * s.length * 0.42 - sz * s.width * 0.5, s.kin.z + sz * s.length * 0.42 + sx * s.width * 0.5, s.width * 0.1 * k);
         }
       }
-      if (s.hp < s.maxHp * 0.5 && Math.random() < 0.45) this.effects.smoke(s.kin.x, 6, s.kin.z);
+      // Yara derinleştikçe önce duman, sonra yangın. Teslim olan ya da onarılan gemide alev söner
+      const hurt = 1 - s.hp / s.maxHp;
+      const big = 0.6 + s.length / 60;
+      if (hurt > 0.45 && Math.random() < hurt * 0.75) {
+        const p = s.deckPoint(((s.id * 0.37) % 1) - 0.5, 2);
+        this.effects.smoke(p.x, p.y, p.z, hurt > 0.68 ? 0x2c2927 : 0x5b5650, big);
+      }
+      if (hurt > 0.62 && (s as Enemy).ai !== 'surrendered' && (s as Enemy).ai !== 'released') {
+        for (const along of hurt > 0.8 ? [((s.id * 0.37) % 1) - 0.5, ((s.id * 0.71) % 1) - 0.5] : [((s.id * 0.37) % 1) - 0.5]) {
+          const p = s.deckPoint(along, 1);
+          this.effects.flame(p.x, p.y, p.z, big);
+        }
+      }
     };
     each(this.player);
     for (const e of this.enemies) each(e);
@@ -893,7 +1047,7 @@ export class Game {
       player: { x: k.x, z: k.z, heading: k.heading },
       enemies: this.enemies
         .filter((e) => !e.sinking && dist(k.x, k.z, e.kin.x, e.kin.z) < range)
-        .map((e) => ({ x: e.kin.x, z: e.kin.z, faction: e.faction, surrendered: e.ai === 'surrendered' || e.ai === 'released' })),
+        .map((e) => ({ x: e.kin.x, z: e.kin.z, faction: e.faction, surrendered: e.ai === 'surrendered' || e.ai === 'released', ally: e.ally })),
       crates: this.crates.map((c) => ({ x: c.x, z: c.z })),
       windDir: this.wind.dir,
       marks: this.quests.marks(),
@@ -949,16 +1103,22 @@ export class Game {
     return Math.min(need, this.cam.baseDist * 2.1);
   }
 
-  /** Günün saatine göre gök, güneş, deniz ve fener ışıkları. */
-  private applyDaylight(): void {
+  /** Günün saatine ve havaya göre gök, güneş, deniz, duman ve fener ışıkları. */
+  private applyDaylight(w: Weather): void {
     const f = this.mode === 'menu' ? MENU_TIME : dayFraction(this.timeSec);
-    const d = daylightAt(f, this.daylight);
+    const d = applyWeather(daylightAt(f, this.daylight), w, this.weatherFx.flash);
+    const lit = (i: number) => Math.min(1, d.hemiSky[i] * d.hemiInt * 0.45 + d.sunCol[i] * d.sunInt * 0.25);
+    this.effects.setLight(lit(0), lit(1), lit(2));
+    this.brightness = lit(1);
     this.sun.apply(d, lightDir(f, this.lightVec));
     this.ocean.applyLight(d, this.sun.dir);
     (this.scene.background as THREE.Color).setRGB(d.sky[0], d.sky[1], d.sky[2], THREE.SRGBColorSpace);
     this.fog.color.copy(this.scene.background as THREE.Color);
     setLampLevel(d.lamp);
   }
+
+  /** Sahnenin genel aydınlığı (0..1): yağmur çizgilerinin rengi. */
+  private brightness = 1;
 
   /** Müzik ve ortam sesi için sahnenin havası. */
   private soundScene(): SoundScene {
@@ -968,6 +1128,8 @@ export class Game {
       mood: this.mode === 'port' ? 'port' : fight && this.mode !== 'menu' ? 'battle' : 'sail',
       night: this.mode !== 'menu' && isNight(dayFraction(this.timeSec)),
       speed: this.player.handling.maxSpeed > 0 ? k.speed / this.player.handling.maxSpeed : 0,
+      rain: this.mode === 'menu' ? 0 : this.weather.rain,
+      storm: this.mode === 'menu' ? 0 : this.weather.storm,
       quiet: this.mode === 'paused' || this.mode === 'journal' || this.mode === 'map' || this.mode === 'dead',
     };
   }
@@ -979,7 +1141,8 @@ export class Game {
     if (this.telemetry.enabled) this.telemetry.wall(frameDt, this.mode);
 
     const sim = this.mode === 'playing' || this.mode === 'dead';
-    const animate = sim || this.mode === 'menu';
+    // Limanda da deniz ve duman akar; yalnızca gemilerin işi durur
+    const animate = sim || this.mode === 'menu' || this.mode === 'port';
     const dt = animate ? frameDt : 0;
     const a = sim ? alpha : 1;
     if (animate) this.waveTime += frameDt;
@@ -1000,7 +1163,8 @@ export class Game {
     }
     for (const b of this.balls) b.syncView(a);
     for (const c of this.crates) c.syncView(this.waveTime);
-    if (animate) this.effects.update(frameDt);
+    this.effects.setWind(Math.sin(this.wind.dir) * 7 * this.weather.wind, Math.cos(this.wind.dir) * 7 * this.weather.wind);
+    if (animate) this.effects.update(frameDt, this.waveTime);
 
     // Borda yelpazesi: dolu bordada belirgin, dolarken soluk
     this.guide.group.visible = this.mode !== 'menu' && !pl.sinking;
@@ -1033,14 +1197,21 @@ export class Game {
       if (shift) this.cam.camera.setViewOffset(w, h, w * shift, 0, w, h);
       else this.cam.camera.clearViewOffset();
     }
-    this.applyDaylight();
+    const sky = this.mode === 'menu' ? CLEAR_SKY : this.weather;
+    this.weatherFx.update(animate ? frameDt : 0, sky, this.cam.camera, this.wind.dir, this.brightness, this.mode === 'playing' || this.mode === 'port');
+    this.applyDaylight(sky);
+    // Limanda rıhtım su altında kalmasın: dalga küçülür
+    const amp = portIsl ? Math.min(1, sky.wave) : sky.wave;
+    setSeaAmp(lerp(seaAmp(), amp, 1 - Math.exp(-1.2 * frameDt)));
     this.ocean.update(this.waveTime, this.cam.camera.position.x, this.cam.camera.position.z);
     this.sun.follow(this.cam.focus.x, this.cam.focus.z);
 
     // Harita kenarında sis yoğunlaşır
     const fogT = this.mode === 'menu' ? 0 : Math.min(1, this.borderDepth * 1.8);
-    this.fog.near = lerp(this.fog.near, lerp(FOG_NEAR, 110, fogT), 0.05);
-    this.fog.far = lerp(this.fog.far, lerp(FOG_FAR, 520, fogT), 0.05);
+    // Limanda sis hafif kalır: şehir görünsün
+    const mist = sky.fog * (portIsl ? 0.35 : 1);
+    this.fog.near = lerp(this.fog.near, Math.min(lerp(FOG_NEAR, 110, fogT), lerp(FOG_NEAR, 60, mist)), 0.05);
+    this.fog.far = lerp(this.fog.far, Math.min(lerp(FOG_FAR, 520, fogT), lerp(FOG_FAR, 560, mist)), 0.05);
 
     if (this.mode !== 'menu') {
       this.hud.update({
@@ -1051,10 +1222,10 @@ export class Game {
         cargoCap: this.stats.cargo,
         sail: pl.kin.sail,
         day: dayOf(this.timeSec),
-        night: isNight(dayFraction(this.timeSec)),
+        sky: this.skyIcon(),
         windDir: this.wind.dir,
         heading: this.cam.viewYaw,
-        windMult: Math.max(windMultiplier(pl.kin.heading, this.wind.dir), pl.handling.windFloor ?? 0),
+        windMult: Math.max(windMultiplier(pl.kin.heading, this.wind.dir), pl.handling.windFloor ?? 0) * this.weather.wind,
         rowing: windMultiplier(pl.kin.heading, this.wind.dir) < (pl.handling.windFloor ?? 0),
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
@@ -1064,12 +1235,12 @@ export class Game {
         maxCrew: pl.maxCrew,
         nam: this.ps.nam,
         ammo: AMMO[this.ps.ammo].short,
-        powder: this.ps.cargo.powder,
+        powder: AMMO[this.ps.ammo].powder > 0 ? this.ps.cargo.powder : null,
       });
       this.touch.update({
         reloadPort: 1 - pl.reload.port / pl.reloadSec,
         reloadStarboard: 1 - pl.reload.starboard / pl.reloadSec,
-        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.questAction ? this.port.questAction : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
+        action: this.mode !== 'playing' ? null : this.port.boardTarget ? 'Yağmala' : this.port.canTakePrize ? 'Filoya kat' : this.port.questAction ? this.port.questAction : this.port.raidTarget ? 'Akın' : this.port.reopenPort ? 'Liman' : null,
         ammo: AMMO[this.ps.ammo].short,
       });
       if (this.frameCount % 4 === 0) this.minimap.draw({ ...this.mapData(false), player: { x: pl.kin.x, z: pl.kin.z, heading: this.cam.viewYaw } });
@@ -1081,7 +1252,8 @@ export class Game {
         const damaged = e.hp < e.maxHp - 0.01;
         const d = dist(fx, fz, e.kin.x, e.kin.z);
         // Yakındaki her gemi bayrağı ve tarafıyla etiketlenir; can çubuğu yalnızca hasarlıysa
-        if (d > (damaged || e.ai === 'surrendered' ? BAR_DIST : LABEL_DIST)) continue;
+        // Sisin içindeki gemi etiketiyle ele verilmez
+        if (d > (damaged || e.ai === 'surrendered' ? BAR_DIST : LABEL_DIST) * (1 - this.weather.fog * 0.45)) continue;
         const p = e.view.root.position;
         entries.push({
           id: e.id,
@@ -1093,7 +1265,7 @@ export class Game {
           maxHp: e.maxHp,
           surrendered: e.ai === 'surrendered',
           faction: e.faction,
-          tag: e.owner ? `${ownerAdj(e.owner)} · ${CATEGORY_NAMES[e.category ?? 'merchant']}` : undefined,
+          tag: e.fleetId !== null ? 'Filon' : e.owner ? `${ownerAdj(e.owner)} · ${CATEGORY_NAMES[e.category ?? 'merchant']}` : undefined,
           flagUrl: e.owner ? flagDataUrl(e.owner) : undefined,
           stance: this.stanceOf(e),
           showBar: damaged || e.ai === 'surrendered',
@@ -1133,7 +1305,22 @@ export class Game {
       this.touch.setVisible(touchVis);
     }
 
+    this.adapt(frameDt);
     this.renderer.render(this.scene, this.cam.camera);
     this.input.endFrame();
+  }
+
+  /** Gün/gece ve hava simgesi. */
+  private skyIcon(): string {
+    const night = isNight(dayFraction(this.timeSec));
+    const kind = this.skyKind;
+    return night ? (kind === 'clear' ? '🌙' : `🌙${WEATHER_ICON[kind]}`) : WEATHER_ICON[kind];
+  }
+
+  /** "Otomatik" çözünürlük: oyun akarken kare hızı düşük kalırsa bir kademe iner. */
+  private adapt(frameDt: number): void {
+    if (!this.adaptiveOn || this.settings.quality.resolution !== 'auto') return;
+    if (this.mode !== 'playing') this.adaptive.settle();
+    else if (this.adaptive.sample(frameDt)) this.applyQuality();
   }
 }

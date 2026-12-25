@@ -16,7 +16,7 @@ import type { StorageLike } from './save';
 export const TELEMETRY_VERSION = 1;
 export const TELEMETRY_KEY = 'karaBayrak.telemetry';
 export const TELEMETRY_ENABLED_KEY = 'karaBayrak.telemetry.enabled';
-export const GAME_VERSION = '0.5.0';
+export const GAME_VERSION = '0.6.0';
 
 /** Hedef bu mesafeye girince kovalama başlar. */
 export const ACQUIRE_DIST = 500;

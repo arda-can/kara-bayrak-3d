@@ -70,6 +70,8 @@ export class Crate {
     public z: number,
     readonly loot: Loot,
     public ttl: number,
+    /** Enkaza tutunmuş kazazede sayısı: sandıkla birlikte gemiye alınır. */
+    readonly rescue = 0,
   ) {
     this.mesh = new THREE.Group();
     const box = new THREE.Mesh(crateGeo, crateMat);

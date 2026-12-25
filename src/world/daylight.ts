@@ -87,6 +87,28 @@ export function daylightAt(f: number, out: DaylightOut): DaylightOut {
   return out;
 }
 
+/** Bulut ve fırtına renkleri soldurup karartır; şimşek gökyüzünü bir an aydınlatır (0..1). */
+export function applyWeather(d: DaylightOut, w: { cloud: number; storm: number; fog: number }, flash = 0): DaylightOut {
+  const grey = w.cloud * 0.68 + w.storm * 0.14;
+  const dim = 1 - w.cloud * 0.1 - w.storm * 0.3;
+  for (const c of COLS) {
+    const v = d[c];
+    const lum = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11;
+    // Deniz rengi göğünkinden az solar: fırtınada da su gibi kalsın
+    const g = c === 'seaDeep' || c === 'seaShallow' ? grey * 0.6 : grey;
+    const lift = (c === 'sky' || c === 'seaSky' || c === 'hemiSky') ? flash * 0.4 : flash * 0.08;
+    v[0] = Math.min(1, (v[0] + (lum * 0.94 - v[0]) * g) * dim + lift);
+    v[1] = Math.min(1, (v[1] + (lum * 1.0 - v[1]) * g) * dim + lift);
+    v[2] = Math.min(1, (v[2] + (lum * 1.07 - v[2]) * g) * dim + lift * 1.1);
+  }
+  const gl = 1 - w.cloud * 0.85;
+  for (let i = 0; i < 3; i++) d.glint[i] *= gl;
+  d.sunInt *= 1 - w.cloud * 0.5 - w.storm * 0.18;
+  d.hemiInt = d.hemiInt * (1 + w.cloud * 0.12 - w.storm * 0.12) + flash * 1.1;
+  d.lamp = Math.max(d.lamp, w.storm * 0.55);
+  return d;
+}
+
 /** Işığın geldiği yön (birim vektör): gündüz doğudan batıya, alacakaranlıktan sonra sabit ay. */
 export function lightDir(f: number, out: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
   let az: number;

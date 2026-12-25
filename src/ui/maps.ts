@@ -9,7 +9,7 @@ export interface MapData {
   discovered: readonly IslandId[];
   player: { x: number; z: number; heading: number };
   /** Yalnızca oyuncuya yakın düşmanlar. */
-  enemies: { x: number; z: number; faction: Faction; surrendered: boolean }[];
+  enemies: { x: number; z: number; faction: Faction; surrendered: boolean; ally?: boolean }[];
   crates: { x: number; z: number }[];
   windDir: number;
   /** Görev ve hazine işaretleri. */
@@ -302,7 +302,7 @@ function drawMap(ctx: CanvasRenderingContext2D, size: number, d: MapData, big: b
   }
 
   for (const e of d.enemies) {
-    ctx.fillStyle = e.surrendered ? '#ffffff' : FACTION_COLOR[e.faction];
+    ctx.fillStyle = e.ally ? '#7dff9a' : e.surrendered ? '#ffffff' : FACTION_COLOR[e.faction];
     ctx.beginPath();
     ctx.arc(mx(e.x), mz(e.z), big ? 4 : 2.6, 0, Math.PI * 2);
     ctx.fill();
@@ -419,7 +419,7 @@ function drawMini(ctx: CanvasRenderingContext2D, size: number, d: MapData, range
     ctx.fillRect(X(cr.x) - 1.5, Z(cr.z) - 1.5, 3, 3);
   }
   for (const e of d.enemies) {
-    ctx.fillStyle = e.surrendered ? '#ffffff' : FACTION_COLOR[e.faction];
+    ctx.fillStyle = e.ally ? '#7dff9a' : e.surrendered ? '#ffffff' : FACTION_COLOR[e.faction];
     ctx.beginPath();
     ctx.arc(X(e.x), Z(e.z), 2.8, 0, Math.PI * 2);
     ctx.fill();

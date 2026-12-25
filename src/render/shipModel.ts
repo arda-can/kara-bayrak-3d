@@ -51,6 +51,8 @@ export interface ShipView {
   flagPivot: THREE.Group;
   flagMat: THREE.MeshLambertMaterial;
   deckY: number;
+  /** Yelkenlerin yırtıklığı: 0 sağlam, 1 delikli, 2 lime lime. */
+  setTorn(level: 0 | 1 | 2): void;
   dispose(): void;
 }
 
@@ -78,8 +80,36 @@ function drawSkull(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
   for (let i = -1; i <= 1; i++) ctx.fillRect(cx + i * r * 0.3 - 1, cy + r * 0.95, 2, r * 0.45);
 }
 
-function sailTexture(faction: Faction, withSkull: boolean): THREE.CanvasTexture {
-  const key = `${faction}-${withSkull}`;
+/** Yelkendeki gülle delikleri ve yırtıklar (saydam: malzemenin alphaTest'i atar). Sol alt köşe dolu kalır: flok rengini oradan alır. */
+function tearSail(ctx: CanvasRenderingContext2D, S: number, level: 1 | 2): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  const hole = (x: number, y: number, r: number) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const q = r * (0.6 + Math.random() * 0.7);
+      ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 1.25);
+    }
+    ctx.fill();
+  };
+  const n = level === 1 ? 6 : 13;
+  for (let i = 0; i < n; i++) hole(16 + Math.random() * (S - 26), 12 + Math.random() * (S - 40), (level === 1 ? 3 : 4) + Math.random() * (level === 1 ? 5 : 9));
+  // Alt kenardan yukarı yırtıklar
+  for (let i = 0; i < (level === 1 ? 2 : 5); i++) {
+    const x = 18 + Math.random() * (S - 34);
+    const w = 4 + Math.random() * (level === 1 ? 5 : 12);
+    ctx.beginPath();
+    ctx.moveTo(x - w, S + 1);
+    ctx.lineTo(x + (Math.random() - 0.5) * 10, S - (level === 1 ? 24 : 34) - Math.random() * 34);
+    ctx.lineTo(x + w, S + 1);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function sailTexture(faction: Faction, withSkull: boolean, torn: 0 | 1 | 2 = 0): THREE.CanvasTexture {
+  const key = `${faction}-${withSkull}-${torn}`;
   const cached = texCache.get(key);
   if (cached) return cached;
   const look = FACTION_LOOKS[faction];
@@ -145,6 +175,7 @@ function sailTexture(faction: Faction, withSkull: boolean): THREE.CanvasTexture 
       ctx.fill();
     }
   }
+  if (torn) tearSail(ctx, S, torn);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -470,6 +501,7 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
     emissiveIntensity: 0.22,
     side: THREE.DoubleSide,
     flatShading: true,
+    alphaTest: 0.5, // yırtık yelken dokusundaki delikler
   });
   const sails: THREE.Mesh[] = [];
   const sailPivots: THREE.Group[] = [];
@@ -583,6 +615,9 @@ export function buildShipModel(spec: ShipModelSpec, faction: Faction): ShipView 
     flagPivot,
     flagMat,
     deckY,
+    setTorn(level) {
+      sailMat.map = sailTexture(faction, faction === 'player', level);
+    },
     dispose() {
       root.traverse((o) => {
         const m = o as THREE.Mesh;

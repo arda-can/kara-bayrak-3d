@@ -16,6 +16,7 @@ import type { WindState } from './wind';
 import { normalizeHoldings } from './workshops';
 import { normalizeQuestLog } from './quests';
 import { MAP_PIECES, normalizeTreasure } from './treasure';
+import { normalizeFleet } from './fleet';
 import { RELICS, type RelicId } from '../data/relics';
 
 /** Kayıt formatı değişince artır ve MIGRATIONS'a eski→yeni dönüşümü ekle. */
@@ -90,6 +91,8 @@ function normalize(raw: any): SaveData {
   player.relics = Array.isArray(p.relics) ? [...new Set<RelicId>(p.relics.filter((r: unknown) => typeof r === 'string' && r in RELICS))] : [];
   player.mapPieces = clamp(Math.floor(num(p.mapPieces, 0)), 0, MAP_PIECES);
   player.treasuresFound = Math.max(0, Math.floor(num(p.treasuresFound, 0)));
+
+  player.fleet = normalizeFleet(p.fleet);
 
   const port = ISLAND_BY_ID[player.lastPort];
   return {

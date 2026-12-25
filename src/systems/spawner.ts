@@ -112,7 +112,7 @@ export class SpawnSystem {
     if (this.timer > 0) return;
     this.timer = 2.5;
     if (g.quests.battle) return; // muharebeye rastgele trafik karışmasın
-    const active = g.enemies.filter((e) => !e.sinking);
+    const active = g.enemies.filter((e) => !e.sinking && !e.ally);
     const p = g.player.kin;
     const nearby = active.filter((e) => e.ai !== 'released' && e.ai !== 'surrendered'
       && dist(p.x, p.z, e.kin.x, e.kin.z) < CONFIG.spawn.nearbyRange).length;

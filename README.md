@@ -16,6 +16,8 @@ Yıl 1538: Barbaros Kaptan-ı Derya, Preveze yaklaşıyor. Cezayirli bir reis ol
 - **Görevler:** her limanın ilan tahtasında emanet taşıma, mal tedariki, kelle avı ve akıncı izni. Aynı anda en çok 3 görev, süre sınırı yok.
 - **Hazine ve yadigârlar:** yağmadan çıkan üç harita parçası gömülü bir hazinenin yerini gösterir. Hazinelerden kalıcı üstünlük veren yadigârlar çıkar.
 - **Gece ve gündüz:** bir oyun günü 3 dakika. Gece şehirlerin ve gemilerin ışıkları yanar, düşman seni daha geç fark eder.
+- **Hava:** bulut, yağmur, fırtına ve sis. Fırtınada tam yelken yıpranır, dinince enkaz ve kazazede bırakır; siste herkesin görüşü kısalır.
+- **Filo:** teslim alıp yağmaladığın gemiyi yanına kat (Nam 3'ten sonra, en çok 3 gemi). Yanında yüzer, seninle dövüşür; limanda onarılır ya da satılır.
 - **Müzik ve deniz sesi:** dosya yok, hepsi oyun sırasında üretilir; ud, ney ve bendir açık denizde, limanda ve savaşta farklı çalar. Seviyesi Ayarlar'da.
 - **Taraflar:** 11 devlet (Osmanlı, Venedik, İspanya, Papalık…) ve 10 korsan grubu. 5'i saldırgandır; Cezayir Reisleri, Cerbe, Malta kadırgaları ve gizli Kara Bayrak Kardeşliği'ne katılabilirsin. Saldırdığın tarafın donanması seni avlar, limanları kapanır.
 - **Mürettebat ve mühimmat:** isabet alınca adamların ölür, meyhanede yenilerini alırsın. Gülle, zincirli gülle (yelkenleri yırtar) ve saçma (tayfayı biçer); son ikisi barut harcar.
@@ -41,7 +43,7 @@ Terminalde yazan adresi tarayıcıda aç. Windows PowerShell `npm.ps1` hatası v
 | A / D | Dümen sürgüsü | Dümen |
 | Q / E | ◀ Sol / Sağ ▶ | İskele / sancak bordası |
 | R | Mühimmat düğmesi | Gülle / zincir / saçma |
-| F | Eylem düğmesi | Yağmala, akın, liman menüsü, hazine kaz, muharebeyi başlat |
+| F | Eylem düğmesi | Yağmala, akın, liman menüsü, hazine kaz, gemiyi filoya kat, muharebeyi başlat |
 | M | Harita | Harita ve seyir |
 | J | Soldaki hedef kutusuna dokun | Kaptan Defteri (hikâye, görevler, hazine, yadigârlar) |
 | Esc | Ⅱ | Duraklat |
@@ -74,3 +76,4 @@ Oyun kaydı tarayıcının `localStorage` alanındadır; tarayıcı verisini sil
 - [Android ve içerik planı](docs/plan-android-ve-icerik.md)
 - [Google Play'e çıkış](docs/google-play.md)
 - [Hikâye, görevler, gece ve müzik turu](docs/hikaye-ve-gece-2026-12-25.md)
+- [Fırtına, filo ve savaş görüntüsü turu](docs/firtina-ve-filo-2026-12-25.md)

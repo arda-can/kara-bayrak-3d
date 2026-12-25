@@ -65,6 +65,12 @@ export class Ship {
   private pitch = 0;
   private sailAmt = 0.12;
   private jibSide = 0;
+  /** Salvonun geri tepmesi: gemi ateş ettiği yanın tersine yatar, yaylanıp doğrulur. */
+  private kick = 0;
+  private kickV = 0;
+  /** Görünen yara (0 sağlam .. 1 batmak üzere): yana yatma, suya gömülme, yırtık yelken. */
+  private wound = 0;
+  private torn: 0 | 1 | 2 = 0;
   /** Son hasardan bu yana geçen süre (can çubuğunu göstermek için). */
   sinceHit = 99;
 
@@ -130,6 +136,17 @@ export class Ship {
     this.reload.starboard = Math.max(0, this.reload.starboard - dt);
   }
 
+  /** Güvertede bir nokta (dünya konumu). along: -1 kıç .. 1 baş. */
+  deckPoint(along: number, up = 1): { x: number; y: number; z: number } {
+    const d = along * this.length * 0.42;
+    const p = this.view.root.position;
+    return { x: this.kin.x + Math.sin(this.kin.heading) * d, y: p.y + this.view.deckY + up, z: this.kin.z + Math.cos(this.kin.heading) * d };
+  }
+
+  recoil(side: Side): void {
+    this.kickV += (side === 'port' ? 1 : -1) * Math.min(0.62, 0.2 + this.cannonsPerSide * 0.035);
+  }
+
   showWhiteFlag(): void {
     this.view.flagMat.map = null;
     this.view.flagMat.needsUpdate = true;
@@ -158,15 +175,33 @@ export class Ship {
     this.pitch = lerp(this.pitch, Math.atan2(stern - bow, hl * 2), k);
     this.roll = lerp(this.roll, Math.atan2(left - right, hw * 2) * 0.7 + this.rudder * 0.09 * speedFrac, k);
 
-    let y = (bow + stern + left + right) * 0.25 * 0.7;
-    let roll = this.roll;
+    // Geri tepme yayı
+    const sdt = Math.min(dt, 0.05);
+    this.kickV += (-this.kick * 70 - this.kickV * 5.5) * sdt;
+    this.kick += this.kickV * sdt;
+
+    // Yara: %35 hasardan sonra gemi bir yana yatar ve suya gömülür
+    const hurt = this.maxHp > 0 ? clamp(1 - this.hp / this.maxHp, 0, 1) : 0;
+    this.wound = lerp(this.wound, hurt, 1 - Math.exp(-1.5 * dt));
+    const list = clamp((this.wound - 0.35) / 0.65, 0, 1);
+    const side = this.id % 2 === 0 ? 1 : -1;
+    const tear = Math.max(hurt, this.sailDmg / 0.6);
+    const torn = tear < 0.3 ? 0 : tear < 0.65 ? 1 : 2;
+    if (torn !== this.torn) {
+      this.torn = torn;
+      this.view.setTorn(torn);
+    }
+
+    let y = (bow + stern + left + right) * 0.25 * 0.7 - list * this.view.deckY * 0.3;
+    let roll = this.roll + this.kick + side * list * 0.12;
     let pitch = this.pitch;
     if (this.sinkT >= 0) {
-      // Gemi yavaşça yan yatıp batar
+      // Bir ucundan su alır: önce yavaş, sonra o uç dikine dalar
       const p = clamp(this.sinkT / CONFIG.death.sinkDuration, 0, 1);
-      roll += (this.id % 2 === 0 ? 1 : -1) * p * 1.2;
-      pitch -= p * 0.28;
-      y -= p * p * (this.view.deckY + this.length * 0.5);
+      const end = this.id % 3 === 0 ? 1 : -1;
+      roll += side * p * 0.45;
+      pitch += end * Math.pow(p, 1.4) * 0.85;
+      y -= Math.pow(p, 1.8) * (this.view.deckY + this.length * 0.85);
     }
 
     const v = this.view;
@@ -214,6 +249,10 @@ export class Enemy extends Ship {
   tag: string | null = null;
   /** Muharebede oyuncunun yanında savaşır. */
   ally = false;
+  /** Oyuncunun filosundaki gemi (ps.fleet kimliği). */
+  fleetId: number | null = null;
+  /** Yağmalandıktan sonra filoya katılmayı beklediği süre (sn). */
+  prizeT = 0;
   /** Muharebenin düşman gemisi. */
   battle = false;
   /** Bu gemi için geçerli davranış (sahibine ve ilişkilere göre). */

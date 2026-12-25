@@ -32,7 +32,6 @@ export interface HudData {
   cargoCap: number;
   sail: number;
   day: number;
-  night: boolean;
   windDir: number;
   /** Geminin yönü (rüzgâr okunu ve kuzeyi ekrana göre döndürmek için). */
   heading: number;
@@ -49,7 +48,10 @@ export interface HudData {
   nam: number;
   /** Seçili mühimmatın kısa adı. */
   ammo: string;
-  powder: number;
+  /** Bu mühimmat için kalan barut; null = barut harcamaz. */
+  powder: number | null;
+  /** Hava simgesi. */
+  sky: string;
 }
 
 const SAIL_NAMES = ['Dur', 'Yarım', 'Tam'];
@@ -138,7 +140,7 @@ export class Hud {
 
   update(d: HudData): void {
     this.text(this.gold, fmt(d.gold));
-    this.text(this.day, `Gün ${d.day} ${d.night ? '🌙' : '☀️'}`);
+    this.text(this.day, `Gün ${d.day} ${d.sky}`);
 
     const hpFrac = d.maxHp > 0 ? d.hp / d.maxHp : 0;
     this.hpFill.style.width = `${Math.max(0, Math.min(1, hpFrac)) * 100}%`;
@@ -167,7 +169,8 @@ export class Hud {
 
     this.text(this.crew, `Tayfa ${d.crew}/${d.maxCrew}`);
     this.crew.classList.toggle('low', d.maxCrew > 0 && d.crew / d.maxCrew < 0.6);
-    this.text(this.ammo, `${k('R · ', '')}${d.ammo} · Barut ${d.powder}`);
+    this.text(this.ammo, `${k('R · ', '')}${d.ammo}${d.powder === null ? '' : ` · Barut ${d.powder}`}`);
+    this.ammo.classList.toggle('low', d.powder === 0);
     const lv = namLevel(d.nam);
     this.text(this.stars, `Nam ${lv} · ${namTitle(lv)}`);
 

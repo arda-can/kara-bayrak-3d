@@ -1655,3 +1655,22 @@ body.is-touch .btn.tiny { padding: 6px 10px; font-size: 13px; }
   .overlay.port .tab[data-icon]::before { content: none; }
   .journal-panel { width: 100%; max-height: 100%; border-radius: 0; padding: 8px 14px; }
 }
+
+/* Filo: can çubuğu */
+.fleet-hp { position: relative; width: 170px; max-width: 100%; height: 16px; margin-top: 4px; border-radius: 4px; overflow: hidden; background: rgba(0, 0, 0, 0.55); }
+.fleet-hp i { position: absolute; inset: 0 auto 0 0; background: #3f9d46; }
+.fleet-hp i.warn { background: #c98a1b; }
+.fleet-hp i.bad { background: #b3372a; }
+.fleet-hp span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 16px; color: #fff; }
+
+/* Ekran kartı bağlamı koptu */
+.gfx-lost { position: absolute; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: #0a1826; color: #f2e6c8; font-size: 18px; pointer-events: auto; }
+
+/* Filo sekmesiyle dokuz sekme: hepsi bir satıra sığsın */
+.overlay.port .tabs.many { gap: 2px; }
+.overlay.port .tabs.many .tab { padding: 8px 3px; font-size: 13px; }
+.overlay.port .tabs.many .tab.has-new::after { width: 6px; height: 6px; margin-left: 3px; }
+@media (max-height: 520px) {
+  body.is-touch .overlay.port .tabs.many { gap: 1px; }
+  body.is-touch .overlay.port .tabs.many .tab { padding: 3px 1px; font-size: 11.5px; letter-spacing: -0.2px; }
+}

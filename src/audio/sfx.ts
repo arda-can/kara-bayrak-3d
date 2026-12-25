@@ -189,6 +189,23 @@ export class Sfx {
     if (v.cutoff > 1500) this.burst(v, 'highpass', 2600, 1800, 0.6, 0.25, 0.001, 0.05);
   }
 
+  /** Cephanelik patlaması. */
+  explode(x: number, z: number): void {
+    const v = this.voice(x, z, 0.6, true, 2.4);
+    if (!v) return;
+    this.burst(v, 'lowpass', v.cutoff * 0.8, 70, 0.6, 1, 0.006, 2.0, 0.7);
+    this.thump(v, 64, 26, 1, 0.8);
+  }
+
+  /** Gök gürültüsü: uzaktan, uzun ve boğuk. */
+  thunder(): void {
+    const l = this.listener();
+    const v = this.voice(l.x + (Math.random() - 0.5) * 240, l.z + (Math.random() - 0.5) * 240, 0.5, true, 4.2);
+    if (!v) return;
+    this.burst(v, 'lowpass', 420, 60, 0.5, 0.9, 0.05, 3.6, 0.5);
+    this.thump(v, 52, 28, 0.5, 1.4);
+  }
+
   /** Güllenin gemiye isabeti: tahta çatırtısı ve tok vuruş. */
   hit(x: number, z: number): void {
     const v = this.voice(x, z, 0.45, true, 0.5);

@@ -3,6 +3,9 @@ import { STORY } from '../data/story';
 import type { PlayerState } from '../logic/player';
 import { MAX_CONTRACTS, contractText, contractTitle, currentChapter, goalText, type Contract } from '../logic/quests';
 import { MAP_PIECES } from '../logic/treasure';
+import { SHIPS } from '../data/ships';
+import { namLevel } from '../logic/crew';
+import { FLEET_MIN_LEVEL, fleetSlots } from '../logic/fleet';
 import { device } from './device';
 import { button, el, fmt } from './dom';
 
@@ -239,6 +242,16 @@ export class Journal {
       el('div', 'entry-text', contractText(c, p), box);
       el('div', 'entry-goal', rewardText(c), box);
     }
+
+    // --- filo
+    const slots = fleetSlots(namLevel(p.nam));
+    el('h3', 'sec-title', `Filo ${p.fleet.length}/${slots}`, left);
+    if (p.fleet.length === 0) {
+      el('div', 'dim', slots > 0
+        ? 'Yağmaladığın geminin yanında kal ve bir kez daha eylem tuşuna bas: gemi filona katılır.'
+        : `Nam seviyesi ${FLEET_MIN_LEVEL} olunca teslim aldığın bir gemiyi yanına katabilirsin.`, left);
+    }
+    for (const s of p.fleet) el('div', 'entry-text', `⚓ ${s.name} · ${SHIPS[s.cls].name} · can %${Math.round((s.hp / s.maxHp) * 100)} · ${s.crew} levent`, left);
 
     // --- hazine
     el('h3', 'sec-title', 'Hazine haritası', right);
